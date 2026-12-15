@@ -149,6 +149,7 @@ namespace DiceOrbit.EditorTools
             Check(btn.transition == Selectable.Transition.SpriteSwap, "ApplyButton: transition = SpriteSwap");
             Check(btn.spriteState.highlightedSprite == set.Hover, "ApplyButton: highlighted = Hover");
             Check(btn.spriteState.pressedSprite == set.Pressed, "ApplyButton: pressed = Pressed");
+            Check(btn.spriteState.selectedSprite == set.Normal, "ApplyButton: selected = Normal (클릭 후 호버 색이 남지 않게)");
             Check(btn.spriteState.disabledSprite == set.Disabled, "ApplyButton: disabled = Disabled");
             Check(btn.targetGraphic is Image tg && tg.sprite == set.Normal && tg.type == Image.Type.Sliced, "ApplyButton: targetGraphic = Normal, Sliced");
             UnityEngine.Object.DestroyImmediate(go);

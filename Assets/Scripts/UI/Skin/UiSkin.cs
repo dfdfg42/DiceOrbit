@@ -247,7 +247,8 @@ namespace DiceOrbit.UI.Skin
             button.spriteState = new SpriteState
             {
                 highlightedSprite = entry.Hover,
-                selectedSprite = entry.Hover,
+                // 선택(= 마지막으로 클릭한 버튼) 상태는 보통 면 — Hover를 쓰면 클릭 후 커서를 치워도 호버 색이 남는다
+                selectedSprite = entry.Normal,
                 pressedSprite = entry.Pressed,
                 disabledSprite = entry.Disabled,
             };
