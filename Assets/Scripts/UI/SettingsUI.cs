@@ -9,7 +9,8 @@ namespace DiceOrbit.UI
     /// <summary>
     /// 환경설정 모달 — 그래픽(언어/해상도/전체화면) + 오디오(BGM/SFX). PlayerPrefs에 저장, 씬 로드 시 자동 적용.
     /// 메인메뉴/인게임 어디서든 Open()으로 열 수 있다.
-    /// 레이아웃은 씬(Setting UI.prefab)에서 배치하고 아래 슬롯에 배선한다.
+    /// 창 모양은 처음 열 때 <see cref="SettingsPanelBuilder"/>가 rootCanvas 아래에 코드로 조립한다 (피그마 setting 프레임).
+    /// 프리팹(Setting UI.prefab)에는 빈 캔버스와 폰트 참조만 둔다.
     /// 언어는 지금은 선택값만 저장한다 — 실제 번역 전환은 로컬라이제이션 도입 시 연결.
     /// </summary>
     public class SettingsUI : MonoBehaviour
@@ -24,22 +25,20 @@ namespace DiceOrbit.UI
 
         [Header("공통")]
         [SerializeField] private GameObject rootCanvas;
+        [Tooltip("창 글자에 쓸 폰트 파일 (Maplestory Light). 비우면 TMP 기본 폰트")]
+        [SerializeField] private Font fontSource;
 
-        [Header("오디오")]
-        [SerializeField] private Slider bgmSlider;
-        [SerializeField] private Slider sfxSlider;
-        [SerializeField] private TMP_Text bgmValueText;   // "100%"
-        [SerializeField] private TMP_Text sfxValueText;   // "50%"
-
-        [Header("그래픽")]
-        [SerializeField] private TMP_Dropdown languageDropdown;
-        [SerializeField] private TMP_Dropdown resolutionDropdown;
-        [SerializeField] private Toggle fullscreenToggle;
-
-        [Header("버튼")]
-        [SerializeField] private Button saveButton;
-        [SerializeField] private Button quitButton;
-        [SerializeField] private Button closeButton;
+        // 아래 컨트롤은 처음 열 때 SettingsPanelBuilder가 만들어 채운다.
+        private Slider bgmSlider;
+        private Slider sfxSlider;
+        private TMP_Text bgmValueText;   // "100%"
+        private TMP_Text sfxValueText;   // "50%"
+        private TMP_Dropdown languageDropdown;
+        private TMP_Dropdown resolutionDropdown;
+        private Toggle fullscreenToggle;
+        private Button saveButton;
+        private Button quitButton;
+        private Button closeButton;
 
         // 해상도 목록(고정) — 저장되는 건 이 배열의 인덱스다.
         private static readonly Vector2Int[] Resolutions =
@@ -53,6 +52,7 @@ namespace DiceOrbit.UI
         // 언어 목록 — 표시용. 실제 번역은 아직 없음(선택값만 저장).
         private static readonly string[] Languages = { "한국어", "English" };
 
+        private bool _built;
         private bool _listenersWired;
 
         private void Awake()
@@ -118,6 +118,7 @@ namespace DiceOrbit.UI
 
         public void Open()
         {
+            BuildPanel();
             WireControls();
             EnsureDropdownOptions();
 
@@ -141,6 +142,24 @@ namespace DiceOrbit.UI
 
         // ── 내부 ──────────────────────────────────────────────
 
+        private void BuildPanel()
+        {
+            if (_built || rootCanvas == null) return;
+            _built = true;
+
+            var refs = SettingsPanelBuilder.Build((RectTransform)rootCanvas.transform, fontSource);
+            bgmSlider = refs.Bgm;
+            sfxSlider = refs.Sfx;
+            bgmValueText = refs.BgmValue;
+            sfxValueText = refs.SfxValue;
+            languageDropdown = refs.Language;
+            resolutionDropdown = refs.Resolution;
+            fullscreenToggle = refs.Fullscreen;
+            saveButton = refs.Save;
+            quitButton = refs.Quit;
+            closeButton = refs.Close;
+        }
+
         private void EnsureDropdownOptions()
         {
             if (languageDropdown != null && languageDropdown.options.Count == 0)
@@ -152,7 +171,7 @@ namespace DiceOrbit.UI
             {
                 resolutionDropdown.ClearOptions();
                 var opts = new List<string>();
-                foreach (var r in Resolutions) opts.Add($"{r.x}X{r.y}");
+                foreach (var r in Resolutions) opts.Add($"{r.x} x {r.y}");
                 resolutionDropdown.AddOptions(opts);
             }
         }
