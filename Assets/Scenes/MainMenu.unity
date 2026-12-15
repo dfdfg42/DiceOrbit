@@ -317,7 +317,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 9, y: -1}
-  m_SizeDelta: {x: 91, y: 41}
+  m_SizeDelta: {x: 96, y: 53.5}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &191922198
 MonoBehaviour:
@@ -391,8 +391,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 9, y: -3}
-  m_SizeDelta: {x: 185, y: 45}
+  m_AnchoredPosition: {x: 9, y: -1}
+  m_SizeDelta: {x: 187, y: 53.5}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &288393230
 MonoBehaviour:
@@ -580,7 +580,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DiceOrbit.UI.UIButtonScale
   hoverScale: 0.85
   animationDuration: 0.1
-  pressedScale: 0.8
+  pressedScale: 1
 --- !u!114 &707110075
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -710,8 +710,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 9.5, y: 1.5}
-  m_SizeDelta: {x: 194, y: 36}
+  m_AnchoredPosition: {x: 9.5, y: -1}
+  m_SizeDelta: {x: 197, y: 53.5}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &894035204
 MonoBehaviour:
@@ -886,7 +886,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DiceOrbit.UI.UIButtonScale
   hoverScale: 0.85
   animationDuration: 0.1
-  pressedScale: 0.8
+  pressedScale: 1
 --- !u!114 &1135846476
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1070,8 +1070,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 34, y: -4}
-  m_SizeDelta: {x: 251, y: 43}
+  m_AnchoredPosition: {x: 34, y: -1}
+  m_SizeDelta: {x: 252, y: 53.5}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1306088226
 MonoBehaviour:
@@ -1508,7 +1508,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DiceOrbit.UI.UIButtonScale
   hoverScale: 0.85
   animationDuration: 0.1
-  pressedScale: 0.8
+  pressedScale: 1
 --- !u!114 &1793103660
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1660,7 +1660,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DiceOrbit.UI.UIButtonScale
   hoverScale: 0.85
   animationDuration: 0.1
-  pressedScale: 0.8
+  pressedScale: 1
 --- !u!114 &1810798526
 MonoBehaviour:
   m_ObjectHideFlags: 0
