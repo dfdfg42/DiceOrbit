@@ -20,7 +20,7 @@ namespace DiceOrbit.UI
             public TMP_Text BgmValue, SfxValue;
             public TMP_Dropdown Language, Resolution;
             public Toggle Fullscreen;
-            public Button Save, Quit, Close;
+            public Button Save, Cancel, Close;
         }
 
         private const string SpriteRoot = "UI/SettingsPanel/";
@@ -100,7 +100,7 @@ namespace DiceOrbit.UI
 
             // ── 하단 버튼 ──
             refs.Save = TextButton("Button_Save", window, 122.5f, 739.5f, "button_save", "저장", font);
-            refs.Quit = TextButton("Button_Quit", window, 399.5f, 739.5f, "button_exit", "종료", font);
+            refs.Cancel = TextButton("Button_Cancel", window, 399.5f, 739.5f, "button_exit", "취소", font);
 
             return refs;
         }

@@ -37,7 +37,7 @@ namespace DiceOrbit.UI
         private TMP_Dropdown resolutionDropdown;
         private Toggle fullscreenToggle;
         private Button saveButton;
-        private Button quitButton;
+        private Button cancelButton;
         private Button closeButton;
 
         // 해상도 목록(고정) — 저장되는 건 이 배열의 인덱스다.
@@ -156,7 +156,7 @@ namespace DiceOrbit.UI
             resolutionDropdown = refs.Resolution;
             fullscreenToggle = refs.Fullscreen;
             saveButton = refs.Save;
-            quitButton = refs.Quit;
+            cancelButton = refs.Cancel;
             closeButton = refs.Close;
         }
 
@@ -226,20 +226,11 @@ namespace DiceOrbit.UI
                 PlayerPrefs.Save();
                 Close();
             });
-            quitButton?.onClick.AddListener(QuitGame);
+            cancelButton?.onClick.AddListener(Close);
             closeButton?.onClick.AddListener(Close);
 
             _listenersWired = true;
         }
 
-        private void QuitGame()
-        {
-            PlayerPrefs.Save();
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
-        }
     }
 }
