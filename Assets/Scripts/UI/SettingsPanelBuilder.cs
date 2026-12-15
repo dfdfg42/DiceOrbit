@@ -359,6 +359,9 @@ namespace DiceOrbit.UI
             return sprite;
         }
 
+        /// <summary>런타임에 조립하는 UI의 기본 글꼴 — Resources/Fonts의 Maplestory Light.</summary>
+        internal static TMP_FontAsset DefaultFont => ResolveFont(Resources.Load<Font>("Fonts/Maplestory Light"));
+
         /// <summary>
         /// 폰트 파일(Maplestory)에서 동적 TMP 폰트 에셋을 한 번 만들어 재사용한다 (글자는 쓰일 때 아틀라스에 추가).
         /// 원본이 없거나 실패하면 TMP 기본 폰트로 떨어진다.

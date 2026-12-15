@@ -15,7 +15,6 @@ namespace DiceOrbit.UI.Tutorial
     {
         private const string OwnSprites = "UI/TutorialPrompt/";
         private const string SharedSprites = "UI/SettingsPanel/";
-        private const string FontPath = "Fonts/Maplestory Light";
         private const float BoxSpriteScale = 2f;       // 상자 스프라이트는 2배 해상도 — 9슬라이스 테두리를 씬 단위로 맞춘다
 
         // 창 배치 (피그마: 창 525,313 / 화면 중심 960,540)
@@ -52,7 +51,7 @@ namespace DiceOrbit.UI.Tutorial
             gameObject.AddComponent<GraphicRaycaster>();
 
             var root = (RectTransform)transform;
-            var font = SettingsPanelBuilder.ResolveFont(Resources.Load<Font>(FontPath));
+            var font = SettingsPanelBuilder.DefaultFont;
 
             // 뒤 화면을 어둡게 + 클릭 차단
             var overlay = NewRect("Overlay", root);
