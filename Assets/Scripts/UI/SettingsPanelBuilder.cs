@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
@@ -380,6 +381,9 @@ namespace DiceOrbit.UI
                         // 기본 폰트가 쓰는 셰이더는 빌드에 반드시 포함되므로 그쪽으로 맞춘다 (머티리얼 속성 이름은 같다).
                         if (fallback.material != null && fallback.material.shader != null)
                             created.material.shader = fallback.material.shader;
+                        // 런타임에 만든 폰트 에셋은 fallback 목록이 null이라 직접 만들어 줘야 한다.
+                        if (created.fallbackFontAssetTable == null)
+                            created.fallbackFontAssetTable = new List<TMP_FontAsset>();
                         created.fallbackFontAssetTable.Add(fallback);   // 폰트에 없는 글자는 기본 폰트로
                     }
                 }
