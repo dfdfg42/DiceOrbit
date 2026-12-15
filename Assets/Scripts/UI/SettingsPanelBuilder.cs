@@ -363,7 +363,7 @@ namespace DiceOrbit.UI
         /// 폰트 파일(Maplestory)에서 동적 TMP 폰트 에셋을 한 번 만들어 재사용한다 (글자는 쓰일 때 아틀라스에 추가).
         /// 원본이 없거나 실패하면 TMP 기본 폰트로 떨어진다.
         /// </summary>
-        private static TMP_FontAsset ResolveFont(Font source)
+        internal static TMP_FontAsset ResolveFont(Font source)
         {
             if (_font != null && _fontSource == source) return _font;
 
