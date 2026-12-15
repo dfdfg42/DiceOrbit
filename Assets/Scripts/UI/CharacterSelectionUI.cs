@@ -8,7 +8,8 @@ using System.Linq;
 namespace DiceOrbit.UI
 {
     /// <summary>
-    /// 캐릭터 선택 UI (유리병 3개 → 선택 시 detail 화면)
+    /// 캐릭터 선택 UI (유리병 3개 → 선택 시 detail 화면).
+    /// 선택 화면의 배경·제목·말풍선·병 모양은 처음 열 때 <see cref="CharacterSelectStage"/>가 코드로 조립한다 (피그마 character_select_screen).
     /// </summary>
     public class CharacterSelectionUI : MonoBehaviour
     {
@@ -27,7 +28,7 @@ namespace DiceOrbit.UI
         [SerializeField] private Transform cardContainer;
         [SerializeField] private GameObject characterCardPrefab;
         [SerializeField] private Canvas selectionCanvas;
-        [Tooltip("상단 제목 칩 글자 — \"동료를 고르세요 · n/m\" (2026-09-26)")]
+        [Tooltip("예전 상단 제목 칩 글자 — 새 화면에서는 칩째 숨긴다 (제목·말풍선은 CharacterSelectStage가 만든다)")]
         [SerializeField] private TextMeshProUGUI titleText;
 
         [Header("Detail UI References")]
@@ -64,6 +65,7 @@ namespace DiceOrbit.UI
         private Coroutine _unfoldCo;
         private RectTransform _leftPanel;   // DetailRoot/Panel — 크림 캐릭터 시트 (2026-09-26 리스킨)
         private Vector3 _leftPanelFullScale = Vector3.one;
+        private CharacterSelectStage.Refs _stage;   // 처음 선택지를 만들 때 조립
 
         private int selectedCount;
         private int sessionTargetCount = 1;
@@ -154,18 +156,44 @@ namespace DiceOrbit.UI
             BattleInfoPanelUI.SetVisible(true);    // 전투 복귀 시 정보 패널 복원
         }
 
-        /// <summary>상단 제목 칩 — 몇 번째 동료를 고르는 중인지.</summary>
+        /// <summary>선택 화면(배경·제목·말풍선)을 한 번만 조립하고, 병 영역을 피그마 자리에 맞춘다.</summary>
+        private void EnsureStage()
+        {
+            if (_stage != null) return;
+
+            var bottleArea = (RectTransform)cardContainer;
+            var canvasRoot = (RectTransform)bottleArea.parent;
+
+            // 병 자리는 코드로 정한다 — 씬의 가로 정렬은 끈다
+            var layout = bottleArea.GetComponent<LayoutGroup>();
+            if (layout != null) layout.enabled = false;
+            CharacterSelectStage.PlaceBottleArea(bottleArea);
+
+            _stage = CharacterSelectStage.Build(canvasRoot, bottleArea);
+
+            // 예전 배경·제목 칩은 새 배경에 가려진다 — 그리지 않게 끈다
+            if (titleText != null && titleText.transform.parent != canvasRoot) titleText.transform.parent.gameObject.SetActive(false);
+            var oldBackground = canvasRoot.Find("BackGround");
+            if (oldBackground != null && oldBackground.TryGetComponent<Image>(out var oldImage)) oldImage.enabled = false;
+        }
+
+        /// <summary>말풍선 — 앞으로 몇 마리를 더 골라야 하는지.</summary>
         private void UpdateTitle()
         {
-            if (titleText == null) return;
-            titleText.text = sessionTargetCount > 1
-                ? $"동료를 고르세요 · {Mathf.Min(selectedCount + 1, sessionTargetCount)}/{sessionTargetCount}"
-                : "동료를 고르세요";
+            if (_stage?.TalkLine1 == null) return;
+            _stage.TalkLine1.text = CharacterSelectStage.TalkLine(RemainingToSelect);
+        }
+
+        private void SetTalkVisible(bool visible)
+        {
+            if (_stage?.Talk != null) _stage.Talk.SetActive(visible);
         }
 
         private void GenerateRandomChoices()
         {
+            EnsureStage();
             UpdateTitle();
+            SetTalkVisible(true);
 
             foreach (Transform child in cardContainer)
             {
@@ -189,10 +217,11 @@ namespace DiceOrbit.UI
                 currentChoices = pool;
             }
 
+            var looks = CharacterSelectStage.ResolveLooks(currentChoices.Select(c => c.CharacterName).ToList());
             var spawnedCards = new List<CharacterCard>();
-            foreach (var character in currentChoices)
+            for (int i = 0; i < currentChoices.Count; i++)
             {
-                var card = CreateCharacterCard(character);
+                var card = CreateCharacterCard(currentChoices[i], looks[i], CharacterSelectStage.BottlePosition(i, currentChoices.Count));
                 if (card != null)
                 {
                     spawnedCards.Add(card);
@@ -206,7 +235,7 @@ namespace DiceOrbit.UI
             }
         }
 
-        private CharacterCard CreateCharacterCard(Core.CharacterPreset character)
+        private CharacterCard CreateCharacterCard(Core.CharacterPreset character, CharacterSelectStage.BottleLook look, Vector2 position)
         {
             if (characterCardPrefab == null)
             {
@@ -220,6 +249,11 @@ namespace DiceOrbit.UI
             if (card != null)
             {
                 card.Setup(character, OnCharacterSelectedRequested);
+                card.ApplyBottleLook(look);
+
+                var cardRect = (RectTransform)card.transform;
+                cardRect.anchorMin = cardRect.anchorMax = cardRect.pivot = new Vector2(0.5f, 0.5f);
+                cardRect.anchoredPosition = position;
             }
 
             return card;
@@ -255,6 +289,7 @@ namespace DiceOrbit.UI
             isTransitioning = true;
             activeDetailCard = selectedCard;
             activeDetailPreset = character;
+            SetTalkVisible(false);   // 고른 병이 말풍선 자리로 옮겨 온다
 
             foreach (var card in currentCards)
             {
@@ -408,6 +443,7 @@ namespace DiceOrbit.UI
                 card.SetDimmed(false);
                 card.SetSelectionLocked(false);
             }
+            SetTalkVisible(true);
 
             isTransitioning = false;
             activeTransitionRoutine = null;

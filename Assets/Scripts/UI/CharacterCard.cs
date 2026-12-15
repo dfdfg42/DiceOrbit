@@ -81,6 +81,7 @@ namespace DiceOrbit.UI
         private bool hoverSuppressed;
         private Vector3 baseScale = Vector3.one;
         private Coroutine hoverScaleRoutine;
+        private bool bottleLook;   // 피그마 병 모양(병·실루엣·구름) — 호버해도 그림을 바꾸지 않는다
 
         [System.Serializable]
         private class SelectButtonSpriteOption
@@ -233,6 +234,65 @@ namespace DiceOrbit.UI
             }
         }
 
+        /// <summary>
+        /// 새 선택 화면의 병 모양으로 바꾼다 — 병 + 실루엣 + 구름만 보이고 이름 칩·HP는 숨긴다. Setup 뒤에 부른다.
+        /// 카드 중심 = 병 중심. 쉬는 상태에서도 불투명하고, 호버는 크기만 키운다.
+        /// </summary>
+        internal void ApplyBottleLook(CharacterSelectStage.BottleLook look)
+        {
+            bottleLook = true;
+            var size = CharacterSelectStage.BottleSize;
+
+            var bottle = selectButtonImage != null ? selectButtonImage : selectButton != null ? selectButton.image : null;
+            if (bottle != null)
+            {
+                bottle.sprite = look.Bottle;
+                var bottleRect = bottle.rectTransform;
+                bottleRect.anchorMin = bottleRect.anchorMax = bottleRect.pivot = new Vector2(0.5f, 0.5f);
+                bottleRect.anchoredPosition = Vector2.zero;
+                bottleRect.sizeDelta = size;
+                bottleRect.localScale = Vector3.one;
+            }
+
+            if (portraitImage != null)
+            {
+                portraitImage.sprite = look.Line;
+                portraitImage.enabled = look.Line != null;
+                portraitImage.preserveAspect = false;
+                defaultPortraitSprite = look.Line;
+                PlaceInBottle(portraitImage.rectTransform, look.LineRect, size);
+
+                // 구름은 실루엣 바로 위
+                var cloudObject = new GameObject("Cloud", typeof(RectTransform));
+                cloudObject.layer = gameObject.layer;
+                var cloudRect = (RectTransform)cloudObject.transform;
+                cloudRect.SetParent(transform, false);
+                cloudRect.SetSiblingIndex(portraitImage.transform.GetSiblingIndex() + 1);
+                var cloud = cloudObject.AddComponent<Image>();
+                cloud.sprite = look.Cloud;
+                cloud.raycastTarget = false;
+                PlaceInBottle(cloudRect, look.CloudRect, size);
+            }
+
+            if (nameText != null && nameText.transform.parent != transform) nameText.transform.parent.gameObject.SetActive(false);
+            else if (nameText != null) nameText.gameObject.SetActive(false);
+            if (statsText != null) statsText.gameObject.SetActive(false);
+
+            normalAlpha = hoverAlpha = 1f;
+            restingGroupAlpha = hoverGroupAlpha = 1f;
+            ApplyAlphaToUI(1f);
+            if (canvasGroup != null) canvasGroup.alpha = 1f;
+        }
+
+        /// <summary>병 왼쪽 위 기준의 상자(피그마 좌표, y는 아래로 증가)를 카드 중심 기준으로 놓는다.</summary>
+        private static void PlaceInBottle(RectTransform rect, Rect box, Vector2 bottleSize)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = box.size;
+            rect.anchoredPosition = new Vector2(box.center.x - bottleSize.x / 2f, bottleSize.y / 2f - box.center.y);
+            rect.localScale = Vector3.one;
+        }
+
         private void ApplySelectButtonSprite(Core.CharacterPreset preset)
         {
             var buttonImage = selectButtonImage != null ? selectButtonImage : selectButton != null ? selectButton.image : null;
@@ -292,7 +352,7 @@ namespace DiceOrbit.UI
                 canvasGroup.alpha = hover ? hoverGroupAlpha : restingGroupAlpha;
             }
 
-            if (portraitImage != null)
+            if (portraitImage != null && !bottleLook)
             {
                 if (hover)
                 {
