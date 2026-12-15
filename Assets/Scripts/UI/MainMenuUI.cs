@@ -14,6 +14,8 @@ namespace DiceOrbit.UI
         [SerializeField] private Button quitButton;
         [SerializeField] private MainMenuCharacterDisplay characterDisplay;
 
+        private const float DisabledButtonAlpha = 0.5f;
+
         private void Awake()
         {
             if (startButton != null)
@@ -50,7 +52,15 @@ namespace DiceOrbit.UI
 
             // 이어하기: 세이브가 있을 때만 누를 수 있게
             if (continueButton != null)
-                continueButton.interactable = Core.Run.Save.RunSaveService.HasSave();
+            {
+                bool hasSave = Core.Run.Save.RunSaveService.HasSave();
+                continueButton.interactable = hasSave;
+
+                // 새 메인 화면 버튼은 4상태가 같은 스프라이트라 비활성이 보이지 않는다 — 아이콘·라벨까지 통째로 흐리게
+                var group = continueButton.GetComponent<CanvasGroup>();
+                if (group == null) group = continueButton.gameObject.AddComponent<CanvasGroup>();
+                group.alpha = hasSave ? 1f : DisabledButtonAlpha;
+            }
 
             characterDisplay?.PlayEntranceAnimation();
         }
