@@ -75,6 +75,9 @@ namespace DiceOrbit.UI
             yield return Fade(group, 0f, release);
         }
 
+        /// <summary>처음에 확 나가고 끝에서 부드럽게 멎는다.</summary>
+        internal static float EaseOutQuart(float k) => 1f - Mathf.Pow(1f - k, 4f);
+
         internal static float EaseOutCubic(float k) => 1f - Mathf.Pow(1f - k, 3f);
 
         internal static float EaseOutBack(float k)

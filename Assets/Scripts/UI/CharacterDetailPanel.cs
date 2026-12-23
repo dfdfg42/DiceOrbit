@@ -44,19 +44,22 @@ namespace DiceOrbit.UI
         private static readonly Rect WindowRect = new Rect(93f, 164.5f, 1031f, 751f);
         private static readonly Rect SelectRect = new Rect(1227.5f, 895f, 524f, 132f);     // 피그마(875)보다 20 아래 — 캐릭터 발과 간격
 
-        // ── 등장 연출 (제자리 근처에서 짧게 미끄러지며 나타난다) ──
-        private static readonly Vector2 WindowFrom = new Vector2(-140f, 0f);
-        private static readonly Vector2 SelectFrom = new Vector2(0f, -60f);
-        private static readonly Vector2 ArtFrom = new Vector2(150f, 0f);
-        private const float OverlayFadeTime = 0.2f;
-        private const float NextStartRatio = 0.4f;      // 앞 요소가 이만큼 진행되면 다음 요소가 출발한다
-        private const float FadeRatio = 0.5f;           // 이동 시간 중 앞쪽 이만큼 동안 선명해진다
-        private const float ButtonFadeRatio = 0.8f;     // 버튼은 더 길고 부드럽게 선명해진다
-        private const float SparkleTime = 0.26f;
-        private const float SparkleStagger = 0.06f;
+        // ── 등장 연출 (확 밀려 들어와 부드럽게 멎는다. 시간은 초) ──
+        private static readonly Vector2 WindowFrom = new Vector2(-260f, 0f);
+        private static readonly Vector2 SelectFrom = new Vector2(0f, -110f);
+        private static readonly Vector2 ArtFrom = new Vector2(280f, 0f);
+        private const float OverlayFadeTime = 0.12f;
+        private const float PanelTime = 0.3f;
+        private const float ButtonTime = 0.3f;
+        private const float CharacterTime = 0.34f;
+        private const float Beat = 0.08f;               // 요소 사이 출발 간격 — 일정해야 착·착·착 이어진다
+        private const float FadeRatio = 0.25f;          // 이동 시간 중 앞쪽 이만큼 동안 선명해진다
+        private const float ButtonFadeRatio = 0.5f;     // 버튼은 더 길고 부드럽게 선명해진다
+        private const float SparkleTime = 0.2f;
+        private const float SparkleStagger = 0.04f;
         private const float MaxFrameStep = 1f / 30f;    // 첫 로딩으로 프레임이 밀려도 연출을 건너뛰지 않게
 
-        private static readonly Color Overlay = new Color(0f, 0f, 0f, 0.6f);
+        private static readonly Color Overlay = new Color(0f, 0f, 0f, 0.9f);
         private static readonly Color NameText = Hex(0x721D71);
         private static readonly Color SkillText = Hex(0x5D1D72);
         private static readonly Color ActiveTagText = Hex(0x721D1D);
@@ -156,15 +159,13 @@ namespace DiceOrbit.UI
         /// <summary>
         /// 등장 연출: 정보 창(왼쪽) → Select 버튼(아래) → 캐릭터(오른쪽) → 반짝이.
         /// 앞 요소가 끝나기 전에 다음 요소가 출발해 한 흐름으로 이어진다. <see cref="Show"/> 다음에 부른다.
+        /// speed는 전체 배속 (1 = 기본, 클수록 빠르다).
         /// </summary>
-        public IEnumerator PlayEntranceRoutine(float panelDuration, float buttonDuration, float characterDuration)
+        public IEnumerator PlayEntranceRoutine(float speed)
         {
-            float buttonDelay = panelDuration * NextStartRatio;
-            float characterDelay = buttonDelay + buttonDuration * NextStartRatio;
-            float sparkleDelay = characterDelay + characterDuration * NextStartRatio;
+            const float buttonDelay = Beat, characterDelay = Beat * 2f, sparkleDelay = Beat * 3f;
             float total = Mathf.Max(
-                Mathf.Max(OverlayFadeTime, panelDuration),
-                Mathf.Max(buttonDelay + buttonDuration, characterDelay + characterDuration),
+                characterDelay + CharacterTime,
                 sparkleDelay + SparkleStagger * (_sparkles.Length - 1) + SparkleTime);
 
             var select = (RectTransform)Select.transform;
@@ -174,20 +175,20 @@ namespace DiceOrbit.UI
             var selectRest = CenterOf(SelectRect);
             var artRest = art.anchoredPosition;     // Show가 캐릭터별 자리에 놓아 둔 상태
 
-            for (float elapsed = 0f; ; elapsed += Mathf.Min(Time.unscaledDeltaTime, MaxFrameStep))
+            for (float elapsed = 0f; ; elapsed += Mathf.Min(Time.unscaledDeltaTime, MaxFrameStep) * speed)
             {
                 _overlay.color = new Color(Overlay.r, Overlay.g, Overlay.b, Overlay.a * Progress(elapsed, 0f, OverlayFadeTime));
 
-                float panel = Progress(elapsed, 0f, panelDuration);
-                Slide(Window, _windowGroup, windowRest, WindowFrom, panel, UiMotion.EaseOutCubic(panel));
+                float panel = Progress(elapsed, 0f, PanelTime);
+                Slide(Window, _windowGroup, windowRest, WindowFrom, panel, UiMotion.EaseOutQuart(panel));
 
-                float button = Progress(elapsed, buttonDelay, buttonDuration);
+                float button = Progress(elapsed, buttonDelay, ButtonTime);
                 // 되튐 없이 감속만 한다. 선명해지는 것도 이동과 함께 끝나야 중간에 멈춘 듯 보이지 않는다
-                Slide(select, _selectGroup, selectRest, SelectFrom, button, UiMotion.EaseOutCubic(button));
+                Slide(select, _selectGroup, selectRest, SelectFrom, button, UiMotion.EaseOutQuart(button));
                 _selectGroup.alpha = Mathf.SmoothStep(0f, 1f, button / ButtonFadeRatio);
 
-                float character = Progress(elapsed, characterDelay, characterDuration);
-                Slide(art, _artGroup, artRest, ArtFrom, character, UiMotion.EaseOutCubic(character));
+                float character = Progress(elapsed, characterDelay, CharacterTime);
+                Slide(art, _artGroup, artRest, ArtFrom, character, UiMotion.EaseOutQuart(character));
 
                 for (int i = 0; i < _sparkles.Length; i++)
                 {
@@ -207,7 +208,7 @@ namespace DiceOrbit.UI
         }
 
         private static float Progress(float elapsed, float delay, float duration)
-            => duration > 0f ? Mathf.Clamp01((elapsed - delay) / duration) : (elapsed >= delay ? 1f : 0f);
+            => Mathf.Clamp01((elapsed - delay) / duration);
 
         private void ApplyLook(Look look)
         {

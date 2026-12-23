@@ -62,7 +62,7 @@ namespace DiceOrbit.UI
         [SerializeField] private float fallTiltAngle = 90f;
         [SerializeField] private float fallDropOffsetX = -260f;
         [SerializeField] private float fallDropOffsetY = 1100f;
-        [SerializeField] private float fallDuration = 0.4f;
+        [SerializeField] private float fallDuration = 0.2f;
         [Range(0f, 1f)]
         [SerializeField] private float tiltCompleteAt = 0.55f;
         [Range(0f, 1f)]

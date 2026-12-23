@@ -43,13 +43,8 @@ namespace DiceOrbit.UI
         [SerializeField] private int numberOfChoices = 3;
         [Tooltip("시작 시 고를 캐릭터 수 (이 횟수만큼 선택을 반복)")]
         [SerializeField] private int charactersToSelect = 2;
-        [Header("Detail Entrance (초)")]
-        [Tooltip("정보 창이 왼쪽에서 들어오는 시간")]
-        [SerializeField, Min(0f)] private float detailPanelEnterTime = 0.42f;
-        [Tooltip("Select 버튼이 아래에서 올라오는 시간")]
-        [SerializeField, Min(0f)] private float detailButtonRiseTime = 0.5f;
-        [Tooltip("캐릭터가 오른쪽에서 들어오는 시간")]
-        [SerializeField, Min(0f)] private float detailCharacterEnterTime = 0.5f;
+        [Tooltip("상세 화면 등장 연출의 배속 (1 = 기본, 클수록 빠르다)")]
+        [SerializeField, Range(0.25f, 3f)] private float detailEntranceSpeed = 1f;
 
         private List<Core.CharacterPreset> currentChoices = new List<Core.CharacterPreset>();
         private List<CharacterCard> currentCards = new List<CharacterCard>();
@@ -268,10 +263,7 @@ namespace DiceOrbit.UI
             yield return StartCoroutine(selectedCard.PlayDetailEntryRoutine());
 
             ShowDetail(character);
-            yield return StartCoroutine(_detail.PlayEntranceRoutine(
-                detailPanelEnterTime,
-                detailButtonRiseTime,
-                detailCharacterEnterTime));
+            yield return StartCoroutine(_detail.PlayEntranceRoutine(detailEntranceSpeed));
             _detail.Close.interactable = true;
             _detail.Select.interactable = true;
             isTransitioning = false;
