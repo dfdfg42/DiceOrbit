@@ -9,6 +9,7 @@ namespace DiceOrbit.UI
 {
     /// <summary>
     /// 캐릭터 선택 UI (유리병 3개 → 선택 시 detail 화면).
+    /// 상세 화면은 <see cref="CharacterDetailPanel"/>이 조립한다.
     /// 선택 화면의 배경·제목·말풍선·병 모양은 처음 열 때 <see cref="CharacterSelectStage"/>가 코드로 조립한다 (피그마 character_select_screen).
     /// </summary>
     public class CharacterSelectionUI : MonoBehaviour
@@ -32,19 +33,8 @@ namespace DiceOrbit.UI
         [SerializeField] private TextMeshProUGUI titleText;
 
         [Header("Detail UI References")]
+        [Tooltip("예전 상세 화면 묶음 — 새 상세 화면(CharacterDetailPanel)이 대신하므로 꺼 둔다")]
         [SerializeField] private GameObject detailRoot;
-        [SerializeField] private RectTransform selectedBottleAnchor;
-        [SerializeField] private TextMeshProUGUI detailNameText;
-        [SerializeField] private TextMeshProUGUI detailStatsText;
-        [Tooltip("패시브 설명 박스 (스킬 데이터에서 자동 생성)")]
-        [SerializeField] private TextMeshProUGUI detailPassiveText;
-        [Tooltip("액티브 설명 박스 (스킬 데이터에서 자동 생성)")]
-        [SerializeField] private TextMeshProUGUI detailActiveText;
-        [Tooltip("(옵션) 분리 박스를 안 쓸 때만 사용하는 통합 설명 텍스트")]
-        [SerializeField] private TextMeshProUGUI detailDescriptionText;
-        [SerializeField] private Button cancelButton;
-        [SerializeField] private Image ldIllustrationImage;
-        [SerializeField] private Button ldConfirmButton;
 
         [Header("Spawner")]
         [SerializeField] private Core.CharacterSpawner characterSpawner;
@@ -63,9 +53,8 @@ namespace DiceOrbit.UI
         private bool isTransitioning;
         private Coroutine activeTransitionRoutine;
         private Coroutine _unfoldCo;
-        private RectTransform _leftPanel;   // DetailRoot/Panel — 크림 캐릭터 시트 (2026-09-26 리스킨)
-        private Vector3 _leftPanelFullScale = Vector3.one;
         private CharacterSelectStage.Refs _stage;   // 처음 선택지를 만들 때 조립
+        private CharacterDetailPanel _detail;
 
         private int selectedCount;
         private int sessionTargetCount = 1;
@@ -78,21 +67,11 @@ namespace DiceOrbit.UI
                 selectionCanvas = GetComponentInParent<Canvas>();
             }
 
-            if (detailRoot != null)
-            {
-                _leftPanel = detailRoot.transform.Find("Panel") as RectTransform;
-                if (_leftPanel != null) _leftPanelFullScale = _leftPanel.localScale;
-            }
-
-            // 상세 슬롯은 씬 배선 필수 — 비면 에러로 알린다 (조용히 빈 화면을 띄우지 않는다)
-            if (detailRoot == null || _leftPanel == null || detailNameText == null || detailStatsText == null
-                || detailActiveText == null || detailPassiveText == null || ldConfirmButton == null || cancelButton == null || ldIllustrationImage == null)
-                Debug.LogError("[CharacterSelectionUI] 상세 슬롯이 비어 있습니다 — 씬 RecuritUI/DetailRoot/Panel 아래를 배선하세요.", this);
+            if (detailRoot != null) detailRoot.SetActive(false);
             if (titleText == null)
                 Debug.LogError("[CharacterSelectionUI] titleText 슬롯이 비어 있습니다 — 씬 RecuritUI/TitleChip/Title을 배선하세요.", this);
 
             HideDetail();
-            WireDetailButtons();
             ResetSelectionSession();
             GenerateRandomChoices();
         }
@@ -106,21 +85,6 @@ namespace DiceOrbit.UI
             // 이미 파티원이 있으면 (웨이브 후 영입 등) → 1명만 선택.
             int partySize = Core.PartyManager.Instance != null ? Core.PartyManager.Instance.PartySize : 0;
             sessionTargetCount = (partySize == 0) ? Mathf.Max(1, charactersToSelect) : 1;
-        }
-
-        private void WireDetailButtons()
-        {
-            if (cancelButton != null)
-            {
-                cancelButton.onClick.RemoveAllListeners();
-                cancelButton.onClick.AddListener(OnCancelClicked);
-            }
-
-            if (ldConfirmButton != null)
-            {
-                ldConfirmButton.onClick.RemoveAllListeners();
-                ldConfirmButton.onClick.AddListener(OnConfirmClicked);
-            }
         }
 
         public void Show()
@@ -170,6 +134,9 @@ namespace DiceOrbit.UI
             CharacterSelectStage.PlaceBottleArea(bottleArea);
 
             _stage = CharacterSelectStage.Build(canvasRoot, bottleArea);
+            _detail = CharacterDetailPanel.Build(canvasRoot);      // 맨 위
+            _detail.Close.onClick.AddListener(OnCancelClicked);
+            _detail.Select.onClick.AddListener(OnConfirmClicked);
 
             // 예전 배경·제목 칩은 새 배경에 가려진다 — 그리지 않게 끈다
             if (titleText != null && titleText.transform.parent != canvasRoot) titleText.transform.parent.gameObject.SetActive(false);
@@ -184,16 +151,10 @@ namespace DiceOrbit.UI
             _stage.TalkLine1.text = CharacterSelectStage.TalkLine(RemainingToSelect);
         }
 
-        private void SetTalkVisible(bool visible)
-        {
-            if (_stage?.Talk != null) _stage.Talk.SetActive(visible);
-        }
-
         private void GenerateRandomChoices()
         {
             EnsureStage();
             UpdateTitle();
-            SetTalkVisible(true);
 
             foreach (Transform child in cardContainer)
             {
@@ -289,7 +250,6 @@ namespace DiceOrbit.UI
             isTransitioning = true;
             activeDetailCard = selectedCard;
             activeDetailPreset = character;
-            SetTalkVisible(false);   // 고른 병이 말풍선 자리로 옮겨 온다
 
             foreach (var card in currentCards)
             {
@@ -301,16 +261,7 @@ namespace DiceOrbit.UI
                 }
             }
 
-            // 앵커는 캔버스 직속(CardContainer 자식이면 GenerateRandomChoices가 파괴한다). 카드는 CardContainer 자식이고
-            // 앵커가 중앙 정렬이라, 앵커의 월드 위치를 CardContainer 로컬로 바꾸면 그대로 카드의 anchoredPosition이 된다.
-            if (selectedBottleAnchor == null)
-            {
-                Debug.LogError("[CharacterSelectionUI] selectedBottleAnchor가 비어 있습니다 — 씬 RecuritUI/SelectedBottleAnchor를 배선하세요.", this);
-                yield break;
-            }
-            Vector2 anchorPos = cardContainer.InverseTransformPoint(selectedBottleAnchor.position);
-
-            yield return StartCoroutine(selectedCard.PlayDetailEntryRoutine(anchorPos));
+            yield return StartCoroutine(selectedCard.PlayDetailEntryRoutine());
 
             ShowDetail(character);
             isTransitioning = false;
@@ -319,34 +270,15 @@ namespace DiceOrbit.UI
 
         private void ShowDetail(Core.CharacterPreset character)
         {
-            if (detailRoot != null) detailRoot.SetActive(true);
+            _detail.Show(character);
+            _detail.Close.interactable = true;
+            _detail.Select.interactable = true;
 
-            if (detailNameText != null) detailNameText.text = character.CharacterName;
-            if (detailStatsText != null) detailStatsText.text = $"HP: {character.MaxHP}";
-
-            bool hasSplitBoxes = detailPassiveText != null || detailActiveText != null;
-            if (detailPassiveText != null) detailPassiveText.text = BuildPassiveSummary(character);
-            if (detailActiveText != null) detailActiveText.text = BuildActiveSummary(character);
-            if (detailDescriptionText != null)
-                detailDescriptionText.text = hasSplitBoxes ? string.Empty : character.Description;
-
-            if (ldIllustrationImage != null)
-            {
-                var sprite = character.CharacterWindowSprite != null ? character.CharacterWindowSprite : character.Portrait;
-                ldIllustrationImage.sprite = sprite;
-                ldIllustrationImage.enabled = sprite != null;
-            }
-
-            if (cancelButton != null) cancelButton.interactable = true;
-            if (ldConfirmButton != null) ldConfirmButton.interactable = true;
-
-            // Panel을 가로선(일자)에서 위아래로 펼치는 연출 (center pivot → 위아래 양방향).
-            if (_leftPanel != null)
-            {
-                _leftPanel.localScale = new Vector3(_leftPanelFullScale.x, 0f, _leftPanelFullScale.z);
-                if (_unfoldCo != null) StopCoroutine(_unfoldCo);
-                _unfoldCo = StartCoroutine(UnfoldPanel(_leftPanel, _leftPanelFullScale, panelUnfoldDuration));
-            }
+            // 정보 창을 가로선(일자)에서 위아래로 펼치는 연출 (center pivot → 위아래 양방향).
+            var window = _detail.Window;
+            window.localScale = new Vector3(1f, 0f, 1f);
+            if (_unfoldCo != null) StopCoroutine(_unfoldCo);
+            _unfoldCo = StartCoroutine(UnfoldPanel(window, Vector3.one, panelUnfoldDuration));
         }
 
         /// <summary>패널을 세로 스케일 0 → full 로 펼침 (EaseOutBack 살짝 튕김).</summary>
@@ -372,49 +304,9 @@ namespace DiceOrbit.UI
             return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
         }
 
-        private string BuildPassiveSummary(Core.CharacterPreset character)
-        {
-            if (character?.StartingPassives == null) return string.Empty;
-
-            var sb = new System.Text.StringBuilder();
-            foreach (var passive in character.StartingPassives)
-            {
-                if (passive == null) continue;
-
-                string name = string.IsNullOrWhiteSpace(passive.PassiveName) ? "패시브" : passive.PassiveName;
-                string body = passive.GetDynamicDescription();
-                if (string.IsNullOrWhiteSpace(body)) body = passive.Description;
-
-                if (sb.Length > 0) sb.Append('\n').Append('\n');
-                // 패시브 이름은 전투 정보 패널과 같은 세이지색 볼드 (크림 시트 위 위계)
-                sb.Append("<b><color=#").Append(ColorUtility.ToHtmlStringRGB(Skin.UiSkin.Current.Passive)).Append('>')
-                  .Append(name).Append("</color></b>");
-                if (!string.IsNullOrWhiteSpace(body)) sb.Append('\n').Append(body);
-            }
-            return sb.ToString();
-        }
-
-        private string BuildActiveSummary(Core.CharacterPreset character)
-        {
-            if (character?.StartingActives == null) return string.Empty;
-
-            var sb = new System.Text.StringBuilder();
-            foreach (var active in character.StartingActives)
-            {
-                if (active == null) continue;
-
-                string body = active.GetSelectionSummary();
-                if (string.IsNullOrWhiteSpace(body)) body = active.Description;
-
-                if (sb.Length > 0) sb.Append('\n').Append('\n');
-                if (!string.IsNullOrWhiteSpace(body)) sb.Append(body);
-            }
-            return sb.ToString();
-        }
-
         private void HideDetail()
         {
-            if (detailRoot != null) detailRoot.SetActive(false);
+            _detail?.SetVisible(false);
         }
 
         private void OnCancelClicked()
@@ -443,7 +335,6 @@ namespace DiceOrbit.UI
                 card.SetDimmed(false);
                 card.SetSelectionLocked(false);
             }
-            SetTalkVisible(true);
 
             isTransitioning = false;
             activeTransitionRoutine = null;
@@ -462,8 +353,8 @@ namespace DiceOrbit.UI
         {
             isTransitioning = true;
 
-            if (cancelButton != null) cancelButton.interactable = false;
-            if (ldConfirmButton != null) ldConfirmButton.interactable = false;
+            _detail.Close.interactable = false;
+            _detail.Select.interactable = false;
 
             var preset = activeDetailPreset;
             var card = activeDetailCard;

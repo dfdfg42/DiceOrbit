@@ -212,20 +212,6 @@ namespace DiceOrbit.EditorTools
 
         private static void TestSelectionActiveSummaries()
         {
-            var go = new GameObject("CharacterSelectionSummarySelfTest");
-            go.SetActive(false);
-            var ui = go.AddComponent<UI.CharacterSelectionUI>();
-            var buildSummary = typeof(UI.CharacterSelectionUI).GetMethod(
-                "BuildActiveSummary",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-
-            Check(buildSummary != null, "선택창 액티브 요약 생성기를 찾을 수 있음");
-            if (buildSummary == null)
-            {
-                UnityEngine.Object.DestroyImmediate(go);
-                return;
-            }
-
             var cases = new (string assetPath, string condition, string[] effects)[]
             {
                 ("Assets/Scripts/Data/Character Preset/Warrior/Warrior.asset", "4 이상", new[] { "단일", "인접", "전장 전체", "방어도" }),
@@ -244,16 +230,22 @@ namespace DiceOrbit.EditorTools
                 Check(skill != null, $"{preset.CharacterName} 시작 액티브 존재");
                 if (skill == null) continue;
 
-                string text = buildSummary.Invoke(ui, new object[] { preset }) as string ?? string.Empty;
+                string text = skill.GetSelectionSummary() ?? string.Empty;
                 int lineBreaks = text.Count(ch => ch == '\n');
 
                 Check(lineBreaks == 0, $"{skill.GetType().Name} 선택 설명은 제목 없이 한 문장만 표시");
                 Check(!text.Contains("<b>[") && !text.Contains("]</b>"), $"{skill.GetType().Name} 선택 설명에 액티브 제목 없음");
                 Check(text.Contains(testCase.condition), $"{skill.GetType().Name} 선택 설명에 주사위 조건 포함");
                 Check(testCase.effects.All(text.Contains), $"{skill.GetType().Name} 선택 설명에 단계별 핵심 효과 포함");
-            }
 
-            UnityEngine.Object.DestroyImmediate(go);
+                // 상세 화면(CharacterDetailPanel)의 칩·목록 문구
+                Check(skill.FormatDiceCondition().Contains(testCase.condition), $"{preset.CharacterName} 조건 칩에 주사위 조건 포함");
+                string expectedDamage = preset.CharacterName == "도적" ? "120/225/400%" : "120/120/150%";
+                Check(skill.GetSelectionDamageText().Contains(expectedDamage), $"{preset.CharacterName} 피해 칩 = {expectedDamage}");
+                var passive = preset.StartingPassives.FirstOrDefault();
+                int points = passive != null ? passive.GetSelectionPoints().Count : 0;
+                Check(points >= 1 && points <= 3, $"{preset.CharacterName} 패시브 목록 1~3줄");
+            }
         }
 
         private static void TestTutorialCombatProgress()

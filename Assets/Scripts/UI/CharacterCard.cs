@@ -48,9 +48,9 @@ namespace DiceOrbit.UI
         [SerializeField] private AnimationCurve selectRiseCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
         [SerializeField] private AnimationCurve selectExitCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
 
-        [Header("Detail Slide Animation")]
-        [SerializeField] private float detailSlideDuration = 0.32f;
-        [SerializeField] private AnimationCurve detailSlideCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
+        [Header("Detail Selection")]
+        [Tooltip("고른 병이 상세 화면 뒤에서 투명해지는 정도 (병·실루엣·구름 전체)")]
+        [SerializeField, Range(0f, 1f)] private float selectedAlpha = 0.5f;
 
         [Header("Dim Settings")]
         [SerializeField] private float dimmedAlpha = 0.25f;
@@ -62,7 +62,7 @@ namespace DiceOrbit.UI
         [SerializeField] private float fallTiltAngle = 90f;
         [SerializeField] private float fallDropOffsetX = -260f;
         [SerializeField] private float fallDropOffsetY = 1100f;
-        [SerializeField] private float fallDuration = 0.7f;
+        [SerializeField] private float fallDuration = 0.4f;
         [Range(0f, 1f)]
         [SerializeField] private float tiltCompleteAt = 0.55f;
         [Range(0f, 1f)]
@@ -254,6 +254,10 @@ namespace DiceOrbit.UI
                 bottleRect.localScale = Vector3.one;
             }
 
+            // 버튼의 비활성 색(반투명)은 병 그림에만 걸려 안쪽 캐릭터가 또렷하게 남는다.
+            // 투명도는 CanvasGroup 하나로만 정해 병·실루엣·구름이 함께 흐려지게 한다.
+            if (selectButton != null) selectButton.transition = Selectable.Transition.None;
+
             if (portraitImage != null)
             {
                 portraitImage.sprite = look.Line;
@@ -322,6 +326,8 @@ namespace DiceOrbit.UI
 
         private void ApplyAlphaToUI(float alpha)
         {
+            if (bottleLook) alpha = 1f;   // 투명도는 CanvasGroup이 한 번만 — 그림마다 또 곱하지 않는다
+
             if (portraitImage != null)
             {
                 var c = portraitImage.color;
@@ -430,72 +436,21 @@ namespace DiceOrbit.UI
             }
         }
 
-        public IEnumerator PlayDetailEntryRoutine(Vector2 targetAnchoredPosition)
+        /// <summary>고른 병의 투명도를 즉시 설정해 상세 화면 진입을 준비한다.</summary>
+        public IEnumerator PlayDetailEntryRoutine()
         {
-            if (!hasCapturedIntroTarget)
-            {
-                CaptureIntroTargetPosition();
-            }
-
             hoverSuppressed = true;
             PlayHoverScale(1f);
-
-            if (canvasGroup != null)
-            {
-                canvasGroup.alpha = 1f;
-            }
-            ApplyAlphaToUI(hoverAlpha);
-
-            if (rectTransform == null)
-            {
-                yield break;
-            }
-
-            var start = rectTransform.anchoredPosition;
-            var elapsed = 0f;
-            var duration = Mathf.Max(0.0001f, detailSlideDuration);
-
-            while (elapsed < duration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                var t = Mathf.Clamp01(elapsed / duration);
-                var eased = detailSlideCurve != null ? detailSlideCurve.Evaluate(t) : t;
-                rectTransform.anchoredPosition = Vector2.LerpUnclamped(start, targetAnchoredPosition, eased);
-                yield return null;
-            }
-
-            rectTransform.anchoredPosition = targetAnchoredPosition;
+            if (canvasGroup != null) canvasGroup.alpha = selectedAlpha;
+            yield break;
         }
 
+        /// <summary>상세 화면을 닫으면 원래 투명도로 즉시 돌아온다.</summary>
         public IEnumerator PlayDetailReturnRoutine()
         {
-            if (!hasCapturedIntroTarget)
-            {
-                yield break;
-            }
-
-            if (rectTransform == null)
-            {
-                yield break;
-            }
-
-            var start = rectTransform.anchoredPosition;
-            var elapsed = 0f;
-            var duration = Mathf.Max(0.0001f, detailSlideDuration);
-
-            while (elapsed < duration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                var t = Mathf.Clamp01(elapsed / duration);
-                var eased = detailSlideCurve != null ? detailSlideCurve.Evaluate(t) : t;
-                rectTransform.anchoredPosition = Vector2.LerpUnclamped(start, introTargetPosition, eased);
-                yield return null;
-            }
-
-            rectTransform.anchoredPosition = introTargetPosition;
-            hoverSuppressed = false;
-            ApplyAlphaToUI(normalAlpha);
             if (canvasGroup != null) canvasGroup.alpha = restingGroupAlpha;
+            hoverSuppressed = false;
+            yield break;
         }
 
         public IEnumerator PlayConfirmFallRoutine()

@@ -45,6 +45,13 @@ namespace DiceOrbit.Data.Passives
                  + "타일은 소모되지 않으며 전투가 끝날 때까지 유지됩니다.";
         }
 
+        public override IReadOnlyList<string> GetSelectionPoints() => new[]
+        {
+            $"전투 시작 시 시약 타일 <b>{ReagentTileCount}개</b> 설치",
+            "시약 타일을 밟은 아군은 촉매 획득",
+            $"촉매: 다음 자동공격 피해 <b>{CatalystPercent}%</b> 증가",
+        };
+
         public override void Initialize(Unit ownerUnit)
         {
             base.Initialize(ownerUnit);

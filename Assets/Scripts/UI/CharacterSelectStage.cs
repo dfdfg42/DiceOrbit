@@ -17,8 +17,6 @@ namespace DiceOrbit.UI
         {
             /// <summary>말풍선 첫 줄 — "함께할 캐릭터를 n마리".</summary>
             public TMP_Text TalkLine1;
-            /// <summary>말풍선 묶음 — 상세 화면에서는 왼쪽으로 옮겨 온 병을 가리므로 숨긴다.</summary>
-            public GameObject Talk;
         }
 
         /// <summary>병 하나의 생김새. 실루엣·구름 위치는 병 왼쪽 위 기준.</summary>
@@ -41,20 +39,17 @@ namespace DiceOrbit.UI
         private const string CountColor = "#B22659";
 
         private static readonly Vector2 CloudSize = new Vector2(321.642f, 88.797f);
-        private static readonly string[] BottleColors = { "pink", "purple", "blue" };
+        private static readonly string[] BottleColors = { "pink", "coral", "purple", "blue" };
 
-        // 캐릭터마다 정해진 병 색과 실루엣 (피그마 alch / mage / rogue 묶음)
+        // 캐릭터마다 정해진 병 색과 실루엣 (피그마 selectCharacter 960:12의 alch / warr / mage / rogue 묶음을 병 크기에 맞춰 축소)
         private static readonly Dictionary<string, (string color, string line, Rect lineRect)> KnownLooks =
             new Dictionary<string, (string, string, Rect)>
             {
                 { "연금술사", ("pink", "line_alchemist", new Rect(51.3f, 229.89f, 286.124f, 231.859f)) },
+                { "전사", ("coral", "line_warrior", new Rect(66.1f, 221.01f, 255.538f, 261.458f)) },
                 { "마법사", ("purple", "line_mage", new Rect(48.35f, 209.17f, 278.231f, 255.538f)) },
                 { "도적", ("blue", "line_rogue", new Rect(74.98f, 206.21f, 235.805f, 255.538f)) },
             };
-
-        // 피그마에 없는 전사: 남는 병 색을 쓰고, 그 색으로 구운 실루엣을 다른 실루엣과 같은 바닥선에 놓는다.
-        private const string WarriorName = "전사";
-        private static readonly Rect WarriorLineRect = new Rect(49.9f, 233f, 286f, 229f);
 
         // ── 배치 ───────────────────────────────────────────────
 
@@ -89,7 +84,7 @@ namespace DiceOrbit.UI
             for (int i = 0; i < colors.Length; i++)
             {
                 string line = null;
-                var lineRect = WarriorLineRect;
+                var lineRect = default(Rect);
                 if (colors[i] != null)
                 {
                     var known = KnownLooks[characterNames[i]];
@@ -99,8 +94,7 @@ namespace DiceOrbit.UI
                 else
                 {
                     colors[i] = free.Count > 0 ? free[spare++ % free.Count] : BottleColors[spare++ % BottleColors.Length];
-                    if (characterNames[i] == WarriorName) line = "line_warrior_" + colors[i];
-                    else Debug.LogWarning($"[CharacterSelect] '{characterNames[i]}'의 실루엣이 없어 빈 병으로 보여 줍니다.");
+                    Debug.LogWarning($"[CharacterSelect] '{characterNames[i]}'의 실루엣이 없어 빈 병으로 보여 줍니다.");
                 }
 
                 looks[i] = new BottleLook
@@ -109,8 +103,8 @@ namespace DiceOrbit.UI
                     Cloud = LoadSprite("cloud_" + colors[i]),
                     Line = line != null ? LoadSprite(line) : null,
                     LineRect = lineRect,
-                    // 분홍 병만 구름이 1 아래에 있다
-                    CloudRect = new Rect(32.56f, colors[i] == "pink" ? 393.67f : 392.68f, CloudSize.x, CloudSize.y),
+                    // 분홍·코랄 병은 구름이 1 아래에 있다
+                    CloudRect = new Rect(32.56f, colors[i] == "pink" || colors[i] == "coral" ? 393.67f : 392.68f, CloudSize.x, CloudSize.y),
                 };
             }
             return looks;
@@ -161,7 +155,6 @@ namespace DiceOrbit.UI
 
             // 말풍선: 줄 높이 42인 두 줄
             var talk = Board("Talk", front);
-            refs.Talk = talk.gameObject;
             Picture("Bubble", talk, 33f, 169f, 442f, 153f, "talk_bubble");
             refs.TalkLine1 = Label("Line1", talk, 85f, 204f, 330f, 42f, "", 33f, font);
             Label("Line2", talk, 85f, 246f, 330f, 42f, "선택해주세요!", 33f, font);

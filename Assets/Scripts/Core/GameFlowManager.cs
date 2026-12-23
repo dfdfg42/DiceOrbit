@@ -105,18 +105,21 @@ namespace DiceOrbit.Core
 
         private void EnterState(GameState state)
         {
+            if (combatUI != null)
+            {
+                combatUI.SetActive(state == GameState.Combat || state == GameState.Tutorial);
+            }
+
             switch (state)
             {
                 case GameState.MainMenu:
                     if (mainMenuUI != null) mainMenuUI.Show();
-                    if (combatUI != null) combatUI.SetActive(false);
                     if (characterSelectionUI != null) characterSelectionUI.Hide();
                     if (rewardUI != null) rewardUI.Hide();
                     UI.NodeMapUI.Instance?.Hide();
                     break;
 
                 case GameState.Map:
-                    if (combatUI != null) combatUI.SetActive(false);
                     UI.NodeMapUI.EnsureInstance();
                     UI.NodeMapUI.Instance?.Show();
                     RunSaveService.SaveCurrent();   // 노드 단위 자동 저장 (이어하기)
@@ -139,7 +142,6 @@ namespace DiceOrbit.Core
                     // 씬의 모집 UI는 기본 활성 — 튜토리얼도 Recruit를 건너뛰는 흐름이라 명시적으로 숨긴다.
                     // (참고: fix/continue-recruit-ui 커밋 3387cd8 — 같은 원인의 파티 +2 버그)
                     if (characterSelectionUI != null) characterSelectionUI.Hide();
-                    if (combatUI != null) combatUI.SetActive(true);
                     var scenario = Core.Tutorial.TutorialScenario.EnsureInstance();
                     var director = UI.Tutorial.TutorialDirector.EnsureInstance();
                     director.TutorialSkipHandler = FinishTutorialToRun;   // 스킵 → 실제 런
@@ -180,7 +182,6 @@ namespace DiceOrbit.Core
 
                 case GameState.Reward:
                     if (characterSelectionUI != null) characterSelectionUI.Hide();
-                    if (combatUI != null) combatUI.SetActive(false);
                     if (rewardUI != null) rewardUI.Show();
                     break;
 
@@ -223,10 +224,6 @@ namespace DiceOrbit.Core
                 case GameState.Reward:
                     if (rewardUI != null) rewardUI.Hide();
                     break;
-
-                case GameState.Combat:
-                    if (combatUI != null) combatUI.SetActive(false);
-                    break;
             }
         }
 
@@ -235,11 +232,6 @@ namespace DiceOrbit.Core
         private void StartCombat()
         {
             Debug.Log("Starting combat...");
-
-            if (combatUI != null)
-            {
-                combatUI.SetActive(true);
-            }
 
             var run = RunManager.Instance;
             if (run != null && run.RunActive && run.CurrentNode != null && run.CurrentNode.IsCombat)
@@ -623,10 +615,27 @@ namespace DiceOrbit.Core
 
             if (combatUI == null)
             {
-                // 전투 캔버스 루트 이름 = "GameCanvas" (주사위 패널·액션 패널·로스터·툴팁). 없으면 배선 오류.
-                var combatCanvas = GameObject.Find("GameCanvas");
-                if (combatCanvas != null) combatUI = combatCanvas;
-                else Debug.LogError("[GameFlow] 전투 캔버스 'GameCanvas'를 찾지 못했습니다 — 맵/상점/보상에서 전투 UI가 숨겨지지 않습니다.");
+                // 전투 캔버스 루트 이름 = "GameCanvas" (주사위 패널·액션 패널·로스터·툴팁).
+                foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                {
+                    if (canvas.gameObject.name == "GameCanvas")
+                    {
+                        combatUI = canvas.gameObject;
+                        break;
+                    }
+                }
+
+                bool isGameplayScene = string.IsNullOrWhiteSpace(gameplaySceneName) ||
+                                       SceneManager.GetActiveScene().name == gameplaySceneName;
+                if (combatUI == null && isGameplayScene)
+                {
+                    Debug.LogError("[GameFlow] 전투 캔버스 'GameCanvas'를 찾지 못했습니다 — 맵/상점/보상에서 전투 UI가 숨겨지지 않습니다.");
+                }
+            }
+
+            if (combatUI != null && currentState != GameState.Combat && currentState != GameState.Tutorial)
+            {
+                combatUI.SetActive(false);
             }
 
             Debug.Log($"[GameFlow] CacheSceneReferences - mainMenuUI={(mainMenuUI != null)}, characterSelectionUI={(characterSelectionUI != null)}, rewardUI={(rewardUI != null)}, combatUI={(combatUI != null)}");

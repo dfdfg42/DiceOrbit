@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using DiceOrbit.Core;
 using DiceOrbit.Core.Pipeline;
@@ -26,6 +27,13 @@ namespace DiceOrbit.Data.Passives
         public virtual int    Priority     => priority;
 
         public virtual string GetDynamicDescription() => string.Empty;
+
+        /// <summary>캐릭터 선택 상세 화면의 목록 문구 — 한 줄씩, 최대 3개. 핵심 수치는 &lt;b&gt;로 강조한다.</summary>
+        public virtual IReadOnlyList<string> GetSelectionPoints()
+        {
+            string text = GetDynamicDescription();
+            return new[] { string.IsNullOrWhiteSpace(text) ? Description : text };
+        }
 
         // (레벨 시스템은 철거됨 — 성장은 전부 모디파이어로, 기획 REV05)
 

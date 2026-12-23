@@ -36,6 +36,13 @@ namespace DiceOrbit.Data.Passives
         public override string GetDynamicDescription()
             => $"전사와 같은 구역에 있는 다른 아군 1명마다 해당 구역의 모든 아군(전사 포함)이 받는 공격 피해가 {PerAllyPercent:0.#}% 감소합니다.";
 
+        public override IReadOnlyList<string> GetSelectionPoints() => new[]
+        {
+            "같은 구역의 다른 아군 <b>1명마다</b> 효과 중첩",
+            $"중첩당 받는 공격 피해 <b>{PerAllyPercent:0.#}%</b> 감소",
+            "전사를 포함한 구역 내 <b>모든 아군</b>에게 적용",
+        };
+
         /// <summary>패시브 구역 = 전사가 선 구역. 조회 시 구역 테두리에 쓰인다.</summary>
         public void CollectPassiveZones(List<int> zones)
         {

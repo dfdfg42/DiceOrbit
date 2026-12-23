@@ -63,6 +63,13 @@ namespace DiceOrbit.Data.Skills
         public override string GetDynamicDescription(Character source)
             => GetStageDescription(source, PeekStage(source));
 
+        /// <summary>단계별 총 피해 — 공격력 대비 %(배율 × 타수). 예: "피해 120/225/400%".</summary>
+        public override string GetSelectionDamageText()
+            => $"피해 <b>{StageTotalPercent(0)}/{StageTotalPercent(1)}/{StageTotalPercent(2)}%</b>";
+
+        private int StageTotalPercent(int stage)
+            => Mathf.RoundToInt(GetStageMultiplier(stage) * GetStageHits(stage) * 100f);
+
         /// <summary>유효 대상 줄은 쓰지 않는다 — 단계 설명이 대상까지 말하므로 중복 (2026-08-28 결정).</summary>
         public override string GetTargetLabel() => string.Empty;
 

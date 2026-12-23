@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""캐릭터 선택 화면(피그마 character_select_screen, node 970:133)의 스프라이트를 정리해 넣는다.
+"""캐릭터 선택 화면(피그마 character_select_screen, node 970:133 · 병은 selectCharacter 960:12)의 스프라이트를 정리해 넣는다.
 
   python3 Tools/make_character_select_sprites.py <피그마에서 내려받은 폴더> [미리보기.png]
 
@@ -12,23 +12,20 @@
   - title_chip / talk_bubble: 글자는 게임에서 TMP로 쓰므로 글자 자리를 바탕색으로 덮는다.
   - stars_left / stars_right: 한 장인 모서리 별 묶음을 좌우로 자른다 (2048 텍스처 한도).
   - bottle_shadow: 피그마의 multiply 타원 3개. uGUI에는 multiply가 없어, 고정 배경 위에 곱한 결과를 구워 넣는다.
-  - line_warrior_*: 피그마에 전사 실루엣이 없어 기존 전사 스프라이트의 외곽으로 같은 모양(단색 + 흰 테두리)을 만든다.
-    전사는 다른 선택지가 쓰지 않는 병 색을 쓰므로 색마다 한 장씩.
 """
 import io
 import os
 import re
 import subprocess
 import sys
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw
 import make_settings_panel_sprites as base
 
 base.OUT = os.path.join(base.ROOT, "Assets", "Resources", "UI", "CharacterSelect")
-WARRIOR_SOURCE = os.path.join(base.ROOT, "Assets", "Sprites", "캐릭터 선택화면", "전사.png")
 
-# 병 색 묶음: 이름 → (피그마 원본 접미사, 실루엣 채움색)
-SETS = {"pink": ("alch", (190, 112, 183)), "purple": ("mage", (163, 107, 183)), "blue": ("rogue", (118, 116, 184))}
-LINES = {"alch": "line_alchemist", "mage": "line_mage", "rogue": "line_rogue"}
+# 병 색 묶음: 이름 → 피그마 원본 접미사
+SETS = {"pink": "alch", "coral": "warr", "purple": "mage", "blue": "rogue"}
+LINES = {"alch": "line_alchemist", "warr": "line_warrior", "mage": "line_mage", "rogue": "line_rogue"}
 
 
 def save(name, img):
@@ -89,24 +86,6 @@ def bottle_shadow(back):
     return out
 
 
-def warrior_line(color):
-    """전사 스프라이트의 외곽 → 단색 실루엣 + 흰 테두리. 2배 해상도, 씬에서는 286 x 약 236."""
-    src = Image.open(WARRIOR_SOURCE).convert("RGBA")
-    src = src.crop(src.getbbox())
-    edge = 10                                   # 흰 테두리 5 (2배)
-    width = 286 * 2 - edge * 2
-    body = src.resize((width, round(src.height * width / src.width)), Image.LANCZOS).getchannel("A")
-    body = body.point(lambda a: 255 if a > 40 else 0).filter(ImageFilter.GaussianBlur(1.2))
-    size = (body.width + edge * 2, body.height + edge * 2)
-    fill = Image.new("L", size, 0)
-    fill.paste(body, (edge, edge))
-    outline = fill.filter(ImageFilter.MaxFilter(edge * 2 + 1)).filter(ImageFilter.GaussianBlur(1.2))
-    out = Image.new("RGBA", size, (255, 255, 255, 0))
-    out.putalpha(outline)
-    out.paste(Image.new("RGBA", size, color + (255,)), (0, 0), fill)
-    return out
-
-
 def main():
     src = sys.argv[1]
     raw = lambda n: Image.open(os.path.join(src, n + ".png"))
@@ -129,11 +108,10 @@ def main():
     back = backdrop(src)
     save("bottle_shadow", bottle_shadow(back))
 
-    for color, (suffix, fill) in SETS.items():
+    for color, suffix in SETS.items():
         save("bottle_" + color, raw("bottle_" + suffix))
         save("cloud_" + color, raw("cloud_" + suffix))
         save(LINES[suffix], raw("line_" + suffix))
-        save("line_warrior_" + color, warrior_line(fill))
 
     if len(sys.argv) > 2:
         back.save(sys.argv[2])

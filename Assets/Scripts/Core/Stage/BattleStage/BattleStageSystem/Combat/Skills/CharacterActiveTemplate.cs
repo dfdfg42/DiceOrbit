@@ -88,6 +88,9 @@ namespace DiceOrbit.Data.Skills
         /// <summary>캐릭터 선택창에서 사용하는 짧은 설명. 기본값은 일반 동적 설명과 같다.</summary>
         public virtual string GetSelectionSummary() => GetDynamicDescription();
 
+        /// <summary>캐릭터 선택 상세 화면의 피해 칩 문구. 비우면 칩을 숨긴다.</summary>
+        public virtual string GetSelectionDamageText() => string.Empty;
+
         /// <summary>주사위 요구 조건을 한국어 문구로 변환. (정보 패널 등 UI 표시용으로도 사용)</summary>
         public string FormatDiceCondition()
         {

@@ -41,8 +41,7 @@ namespace DiceOrbit.UI
         private static readonly Color ButtonText = Hex(0x6D0044);
         private static readonly Color ItemHighlight = Hex(0xFAE3F5);
 
-        private static TMP_FontAsset _font;
-        private static Font _fontSource;
+        private static readonly Dictionary<Font, TMP_FontAsset> Fonts = new Dictionary<Font, TMP_FontAsset>();
 
         public static Refs Build(RectTransform canvasRoot, Font fontSource)
         {
@@ -359,46 +358,57 @@ namespace DiceOrbit.UI
             return sprite;
         }
 
-        /// <summary>런타임에 조립하는 UI의 기본 글꼴 — Resources/Fonts의 Maplestory Light.</summary>
-        internal static TMP_FontAsset DefaultFont => ResolveFont(Resources.Load<Font>("Fonts/Maplestory Light"));
+        /// <summary>런타임에 조립하는 UI의 기본 글꼴 — Resources/Fonts의 Maplestory Light. &lt;b&gt;는 Maplestory Bold로 그린다.</summary>
+        internal static TMP_FontAsset DefaultFont
+        {
+            get
+            {
+                var light = ResolveFont(Resources.Load<Font>("Fonts/Maplestory Light"));
+                var bold = ResolveFont(Resources.Load<Font>("Fonts/Maplestory Bold"));
+                // 폴백으로 떨어졌을 때 프로젝트 공용 기본 폰트 에셋은 건드리지 않는다
+                if (light != TMP_Settings.defaultFontAsset && bold != TMP_Settings.defaultFontAsset)
+                    light.fontWeightTable[BoldWeightIndex].regularTypeface = bold;
+                return light;
+            }
+        }
+
+        /// <summary>큰 제목·이름용 글꼴 — ONE Mobile POP.</summary>
+        internal static TMP_FontAsset TitleFont => ResolveFont(Resources.Load<Font>("Fonts/ONE Mobile POP OTF"));
+
+        private const int BoldWeightIndex = 7;     // TMP 굵기 표에서 700(Bold) 자리
 
         /// <summary>
-        /// 폰트 파일(Maplestory)에서 동적 TMP 폰트 에셋을 한 번 만들어 재사용한다 (글자는 쓰일 때 아틀라스에 추가).
+        /// 폰트 파일에서 동적 TMP 폰트 에셋을 한 번 만들어 재사용한다 (글자는 쓰일 때 아틀라스에 추가).
         /// 원본이 없거나 실패하면 TMP 기본 폰트로 떨어진다.
         /// </summary>
         internal static TMP_FontAsset ResolveFont(Font source)
         {
-            if (_font != null && _fontSource == source) return _font;
+            if (source == null) return TMP_Settings.defaultFontAsset;
+            if (Fonts.TryGetValue(source, out var cached) && cached != null) return cached;
 
-            TMP_FontAsset created = null;
-            if (source != null)
+            var created = TMP_FontAsset.CreateFontAsset(source, 64, 6, GlyphRenderMode.SDFAA, 1024, 1024);
+            if (created != null)
             {
-                created = TMP_FontAsset.CreateFontAsset(source, 64, 6, GlyphRenderMode.SDFAA, 1024, 1024);
-                if (created != null)
+                created.name = source.name + " (Runtime SDF)";
+                var fallback = TMP_Settings.defaultFontAsset;
+                if (fallback != null)
                 {
-                    created.name = source.name + " (Runtime SDF)";
-                    var fallback = TMP_Settings.defaultFontAsset;
-                    if (fallback != null)
-                    {
-                        // CreateFontAsset은 Shader.Find로 모바일 SDF 셰이더를 찾는데, 빌드에 그 셰이더가 안 들어가 있을 수 있다.
-                        // 기본 폰트가 쓰는 셰이더는 빌드에 반드시 포함되므로 그쪽으로 맞춘다 (머티리얼 속성 이름은 같다).
-                        if (fallback.material != null && fallback.material.shader != null)
-                            created.material.shader = fallback.material.shader;
-                        // 런타임에 만든 폰트 에셋은 fallback 목록이 null이라 직접 만들어 줘야 한다.
-                        if (created.fallbackFontAssetTable == null)
-                            created.fallbackFontAssetTable = new List<TMP_FontAsset>();
-                        created.fallbackFontAssetTable.Add(fallback);   // 폰트에 없는 글자는 기본 폰트로
-                    }
-                }
-                else
-                {
-                    Debug.LogWarning($"[SettingsPanel] '{source.name}'로 TMP 폰트를 만들지 못해 기본 폰트를 씁니다.");
+                    // CreateFontAsset은 Shader.Find로 모바일 SDF 셰이더를 찾는데, 빌드에 그 셰이더가 안 들어가 있을 수 있다.
+                    // 기본 폰트가 쓰는 셰이더는 빌드에 반드시 포함되므로 그쪽으로 맞춘다 (머티리얼 속성 이름은 같다).
+                    if (fallback.material != null && fallback.material.shader != null)
+                        created.material.shader = fallback.material.shader;
+                    // 런타임에 만든 폰트 에셋은 fallback 목록이 null이라 직접 만들어 줘야 한다.
+                    if (created.fallbackFontAssetTable == null)
+                        created.fallbackFontAssetTable = new List<TMP_FontAsset>();
+                    created.fallbackFontAssetTable.Add(fallback);   // 폰트에 없는 글자는 기본 폰트로
                 }
             }
+            else
+            {
+                Debug.LogWarning($"[SettingsPanel] '{source.name}'로 TMP 폰트를 만들지 못해 기본 폰트를 씁니다.");
+            }
 
-            _fontSource = source;
-            _font = created != null ? created : TMP_Settings.defaultFontAsset;
-            return _font;
+            return Fonts[source] = created != null ? created : TMP_Settings.defaultFontAsset;
         }
 
         private static Color Hex(int rgb)
