@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using DiceOrbit.Data.Skills;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,6 +20,7 @@ namespace DiceOrbit.UI
         private sealed class Look
         {
             public string Key;                 // 스프라이트 접미사
+            public string PassiveIcon, ActiveIcon;
             public Rect Face, Passive, Active; // 네모 틀 안의 그림
             public float PassiveTilt;          // 시계 방향 각도
             public Rect Art;                   // 전신 그림 900x1200이 놓이는 자리 (그림자 여백 제외)
@@ -39,6 +42,19 @@ namespace DiceOrbit.UI
 
         private static readonly Vector2 ScreenSize = new Vector2(1920f, 1080f);
         private static readonly Rect WindowRect = new Rect(93f, 164.5f, 1031f, 751f);
+        private static readonly Rect SelectRect = new Rect(1227.5f, 895f, 524f, 132f);     // 피그마(875)보다 20 아래 — 캐릭터 발과 간격
+
+        // ── 등장 연출 (제자리 근처에서 짧게 미끄러지며 나타난다) ──
+        private static readonly Vector2 WindowFrom = new Vector2(-140f, 0f);
+        private static readonly Vector2 SelectFrom = new Vector2(0f, -60f);
+        private static readonly Vector2 ArtFrom = new Vector2(150f, 0f);
+        private const float OverlayFadeTime = 0.2f;
+        private const float NextStartRatio = 0.4f;      // 앞 요소가 이만큼 진행되면 다음 요소가 출발한다
+        private const float FadeRatio = 0.5f;           // 이동 시간 중 앞쪽 이만큼 동안 선명해진다
+        private const float ButtonFadeRatio = 0.8f;     // 버튼은 더 길고 부드럽게 선명해진다
+        private const float SparkleTime = 0.26f;
+        private const float SparkleStagger = 0.06f;
+        private const float MaxFrameStep = 1f / 30f;    // 첫 로딩으로 프레임이 밀려도 연출을 건너뛰지 않게
 
         private static readonly Color Overlay = new Color(0f, 0f, 0f, 0.6f);
         private static readonly Color NameText = Hex(0x721D71);
@@ -56,14 +72,16 @@ namespace DiceOrbit.UI
                 Sparkles = new[] { new Rect(1184f, 429f, 83f, 95f), new Rect(1683f, 321f, 62f, 70f), new Rect(1755f, 436f, 78f, 88f) } } },
             { "전사", new Look {
                 Key = "warr", LevelText = Hex(0x721D1D), PassivePill = "pill_mage",
+                PassiveIcon = "방진", ActiveIcon = "대검베기",
                 Face = new Rect(21f, 28.5f, 146f, 146f),
-                Passive = new Rect(14.59f, 18.04f, 127.531f, 128.393f), PassiveTilt = 6.23f, Active = new Rect(27f, 26.5f, 112f, 112f),
+                Passive = new Rect(14.59f, 18.04f, 127.531f, 128.393f), Active = new Rect(27f, 26.5f, 112f, 112f),
                 Art = new Rect(1196.5f, 86f, 597f, 796f),
                 Sparkles = new[] { new Rect(1204f, 499f, 83f, 95f), new Rect(1696f, 646f, 62f, 70f), new Rect(1745f, 436f, 78f, 88f) } } },
             { "마법사", new Look {
                 Key = "mage", LevelText = Hex(0x5D1D72), PassivePill = "pill_mage",
+                PassiveIcon = "마력회로", ActiveIcon = "마력콤보",
                 Face = new Rect(7f, 8f, 172f, 172f),
-                Passive = new Rect(10f, 9f, 145f, 145f), Active = new Rect(10f, 16.5f, 146f, 132f),
+                Passive = new Rect(10f, 9f, 145f, 145f), Active = new Rect(10f, 9.5f, 146f, 146f),
                 Art = new Rect(1171f, 48.6f, 648f, 864f),
                 Sparkles = new[] { new Rect(1204f, 499f, 83f, 95f), new Rect(1299f, 153f, 62f, 70f), new Rect(1731f, 436f, 78f, 88f) } } },
             { "도적", new Look {
@@ -76,10 +94,12 @@ namespace DiceOrbit.UI
 
         public Button Close { get; private set; }
         public Button Select { get; private set; }
-        /// <summary>왼쪽 정보 창 — 펼침 연출 대상 (중심 기준으로 커진다).</summary>
+        /// <summary>상세 화면의 왼쪽 정보 창.</summary>
         public RectTransform Window { get; private set; }
 
         private GameObject _root;
+        private Image _overlay;
+        private CanvasGroup _windowGroup, _selectGroup, _artGroup;
         private TMP_FontAsset _titleFont, _bodyFont;
 
         private Image _faceBox, _face, _levelPill, _passiveIcon, _passivePill, _activeIcon, _art;
@@ -129,10 +149,65 @@ namespace DiceOrbit.UI
 
             var active = preset.StartingActives?.FirstOrDefault(a => a != null);
             _activeName.text = active != null ? active.SkillName : "없음";
-            float x = BodyLeft;
-            x = FillChip(_conditionChip, _condition, Emphasize(active?.FormatDiceCondition()), x);
-            FillChip(_damageChip, _damage, active?.GetSelectionDamageText(), x);
+            float x = FillChip(_conditionChip, _condition, Emphasize(active?.FormatDiceCondition()), BodyLeft, 70f);
+            FillChip(_damageChip, _damage, active?.GetSelectionDamageText(), x, 70f);
         }
+
+        /// <summary>
+        /// 등장 연출: 정보 창(왼쪽) → Select 버튼(아래) → 캐릭터(오른쪽) → 반짝이.
+        /// 앞 요소가 끝나기 전에 다음 요소가 출발해 한 흐름으로 이어진다. <see cref="Show"/> 다음에 부른다.
+        /// </summary>
+        public IEnumerator PlayEntranceRoutine(float panelDuration, float buttonDuration, float characterDuration)
+        {
+            float buttonDelay = panelDuration * NextStartRatio;
+            float characterDelay = buttonDelay + buttonDuration * NextStartRatio;
+            float sparkleDelay = characterDelay + characterDuration * NextStartRatio;
+            float total = Mathf.Max(
+                Mathf.Max(OverlayFadeTime, panelDuration),
+                Mathf.Max(buttonDelay + buttonDuration, characterDelay + characterDuration),
+                sparkleDelay + SparkleStagger * (_sparkles.Length - 1) + SparkleTime);
+
+            var select = (RectTransform)Select.transform;
+            var art = _art.rectTransform;
+            // 시작 위치에서 누적하지 않고 늘 제자리를 기준으로 계산한다 — 도중에 끊겨도 어긋나지 않는다
+            var windowRest = CenterOf(WindowRect);
+            var selectRest = CenterOf(SelectRect);
+            var artRest = art.anchoredPosition;     // Show가 캐릭터별 자리에 놓아 둔 상태
+
+            for (float elapsed = 0f; ; elapsed += Mathf.Min(Time.unscaledDeltaTime, MaxFrameStep))
+            {
+                _overlay.color = new Color(Overlay.r, Overlay.g, Overlay.b, Overlay.a * Progress(elapsed, 0f, OverlayFadeTime));
+
+                float panel = Progress(elapsed, 0f, panelDuration);
+                Slide(Window, _windowGroup, windowRest, WindowFrom, panel, UiMotion.EaseOutCubic(panel));
+
+                float button = Progress(elapsed, buttonDelay, buttonDuration);
+                // 되튐 없이 감속만 한다. 선명해지는 것도 이동과 함께 끝나야 중간에 멈춘 듯 보이지 않는다
+                Slide(select, _selectGroup, selectRest, SelectFrom, button, UiMotion.EaseOutCubic(button));
+                _selectGroup.alpha = Mathf.SmoothStep(0f, 1f, button / ButtonFadeRatio);
+
+                float character = Progress(elapsed, characterDelay, characterDuration);
+                Slide(art, _artGroup, artRest, ArtFrom, character, UiMotion.EaseOutCubic(character));
+
+                for (int i = 0; i < _sparkles.Length; i++)
+                {
+                    float pop = Progress(elapsed, sparkleDelay + SparkleStagger * i, SparkleTime);
+                    _sparkles[i].localScale = Vector3.one * UiMotion.EaseOutBack(pop);
+                }
+
+                if (elapsed >= total) yield break;      // 마지막 값(제자리)을 적용한 뒤 끝낸다
+                yield return null;
+            }
+        }
+
+        private static void Slide(RectTransform rect, CanvasGroup group, Vector2 rest, Vector2 from, float progress, float eased)
+        {
+            rect.anchoredPosition = rest + from * (1f - eased);
+            group.alpha = Mathf.Clamp01(progress / FadeRatio);
+        }
+
+        private static float Progress(float elapsed, float delay, float duration)
+            => duration > 0f ? Mathf.Clamp01((elapsed - delay) / duration) : (elapsed >= delay ? 1f : 0f);
 
         private void ApplyLook(Look look)
         {
@@ -144,11 +219,11 @@ namespace DiceOrbit.UI
             _stat.color = look.LevelText;
 
             SetSprite(_passivePill, Load(look.PassivePill));
-            SetSprite(_passiveIcon, Load("passive_" + look.Key));
+            SetSprite(_passiveIcon, Load(look.PassiveIcon ?? "passive_" + look.Key));
             PlaceCentered(_passiveIcon.rectTransform, look.Passive);
             _passiveIcon.rectTransform.localEulerAngles = new Vector3(0f, 0f, -look.PassiveTilt);
 
-            SetSprite(_activeIcon, Load("active_" + look.Key));
+            SetSprite(_activeIcon, Load(look.ActiveIcon ?? "active_" + look.Key));
             Place(_activeIcon.rectTransform, look.Active);
 
             SetSprite(_art, Load("art_" + look.Key));
@@ -161,12 +236,12 @@ namespace DiceOrbit.UI
             {
                 // 피그마에서 그림이 틀보다 크게 들어가 있다 (126% x 121%)
                 var s = look.Sparkles[i];
-                Place(_sparkles[i], s.x - s.width * 0.127f, s.y - s.height * 0.1095f, s.width * 1.2619f, s.height * 1.2117f);
+                PlaceCentered(_sparkles[i], new Rect(s.x - s.width * 0.127f, s.y - s.height * 0.1095f, s.width * 1.2619f, s.height * 1.2117f));
             }
         }
 
         /// <summary>글자 폭에 맞춰 칩을 놓고 다음 칩의 x를 돌려준다. 글이 없으면 숨긴다.</summary>
-        private static float FillChip(RectTransform chip, TMP_Text label, string text, float x)
+        private static float FillChip(RectTransform chip, TMP_Text label, string text, float x, float y)
         {
             const float padding = 25f, iconAndGap = 53f, spacing = 18f;
             bool used = !string.IsNullOrWhiteSpace(text);
@@ -175,7 +250,7 @@ namespace DiceOrbit.UI
 
             label.text = text;
             float width = padding * 2f + iconAndGap + label.preferredWidth;
-            Place(chip, x, 70f, width, 65f);
+            Place(chip, x, y, width, 65f);
             return x + width + spacing;
         }
 
@@ -210,9 +285,9 @@ namespace DiceOrbit.UI
             _root = root.gameObject;
 
             // 뒤 화면을 어둡게 + 클릭 차단
-            var overlay = root.gameObject.AddComponent<Image>();
-            overlay.color = Overlay;
-            overlay.raycastTarget = true;
+            _overlay = root.gameObject.AddComponent<Image>();
+            _overlay.color = Overlay;
+            _overlay.raycastTarget = true;
 
             var board = NewRect("Board", root);
             board.anchorMin = board.anchorMax = board.pivot = new Vector2(0.5f, 0.5f);
@@ -221,7 +296,10 @@ namespace DiceOrbit.UI
             BuildWindow(board);
 
             _art = Picture("Art", board, default, null);
-            var select = Picture("Button_Select", board, new Rect(1227.5f, 875f, 524f, 132f), null);
+            _artGroup = _art.gameObject.AddComponent<CanvasGroup>();
+            var select = Picture("Button_Select", board, SelectRect, null);
+            PlaceCentered(select.rectTransform, SelectRect);
+            _selectGroup = select.gameObject.AddComponent<CanvasGroup>();
             Select = MakeButton(select);
             for (int i = 0; i < _sparkles.Length; i++)
                 _sparkles[i] = Picture("Sparkle" + i, board, default, Load("sparkle")).rectTransform;
@@ -231,6 +309,7 @@ namespace DiceOrbit.UI
         {
             Window = NewRect("Window", board);
             PlaceCentered(Window, WindowRect);
+            _windowGroup = Window.gameObject.AddComponent<CanvasGroup>();
 
             // 흰 바깥 띠 10이 창 밖으로 나간다
             Box("Frame", Window, new Rect(-10f, 24f, 998f, 737f), Resources.Load<Sprite>(FrameSprite));
@@ -331,8 +410,10 @@ namespace DiceOrbit.UI
         {
             Place(rect, box);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2(box.center.x, -box.center.y);
+            rect.anchoredPosition = CenterOf(box);
         }
+
+        private static Vector2 CenterOf(Rect box) => new Vector2(box.center.x, -box.center.y);
 
         private static Image Picture(string name, RectTransform parent, Rect box, Sprite sprite)
         {

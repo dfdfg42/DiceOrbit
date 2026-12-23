@@ -75,9 +75,9 @@ namespace DiceOrbit.UI
             yield return Fade(group, 0f, release);
         }
 
-        private static float EaseOutCubic(float k) => 1f - Mathf.Pow(1f - k, 3f);
+        internal static float EaseOutCubic(float k) => 1f - Mathf.Pow(1f - k, 3f);
 
-        private static float EaseOutBack(float k)
+        internal static float EaseOutBack(float k)
         {
             const float c1 = 1.70158f, c3 = c1 + 1f;
             return 1f + c3 * Mathf.Pow(k - 1f, 3f) + c1 * Mathf.Pow(k - 1f, 2f);

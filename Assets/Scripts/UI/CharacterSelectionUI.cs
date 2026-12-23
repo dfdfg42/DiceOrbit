@@ -43,8 +43,13 @@ namespace DiceOrbit.UI
         [SerializeField] private int numberOfChoices = 3;
         [Tooltip("시작 시 고를 캐릭터 수 (이 횟수만큼 선택을 반복)")]
         [SerializeField] private int charactersToSelect = 2;
-        [Tooltip("상세 Panel이 일자에서 위아래로 펼쳐지는 시간(초)")]
-        [SerializeField] private float panelUnfoldDuration = 0.3f;
+        [Header("Detail Entrance (초)")]
+        [Tooltip("정보 창이 왼쪽에서 들어오는 시간")]
+        [SerializeField, Min(0f)] private float detailPanelEnterTime = 0.42f;
+        [Tooltip("Select 버튼이 아래에서 올라오는 시간")]
+        [SerializeField, Min(0f)] private float detailButtonRiseTime = 0.5f;
+        [Tooltip("캐릭터가 오른쪽에서 들어오는 시간")]
+        [SerializeField, Min(0f)] private float detailCharacterEnterTime = 0.5f;
 
         private List<Core.CharacterPreset> currentChoices = new List<Core.CharacterPreset>();
         private List<CharacterCard> currentCards = new List<CharacterCard>();
@@ -52,7 +57,6 @@ namespace DiceOrbit.UI
         private Core.CharacterPreset activeDetailPreset;
         private bool isTransitioning;
         private Coroutine activeTransitionRoutine;
-        private Coroutine _unfoldCo;
         private CharacterSelectStage.Refs _stage;   // 처음 선택지를 만들 때 조립
         private CharacterDetailPanel _detail;
 
@@ -264,6 +268,12 @@ namespace DiceOrbit.UI
             yield return StartCoroutine(selectedCard.PlayDetailEntryRoutine());
 
             ShowDetail(character);
+            yield return StartCoroutine(_detail.PlayEntranceRoutine(
+                detailPanelEnterTime,
+                detailButtonRiseTime,
+                detailCharacterEnterTime));
+            _detail.Close.interactable = true;
+            _detail.Select.interactable = true;
             isTransitioning = false;
             activeTransitionRoutine = null;
         }
@@ -271,37 +281,8 @@ namespace DiceOrbit.UI
         private void ShowDetail(Core.CharacterPreset character)
         {
             _detail.Show(character);
-            _detail.Close.interactable = true;
-            _detail.Select.interactable = true;
-
-            // 정보 창을 가로선(일자)에서 위아래로 펼치는 연출 (center pivot → 위아래 양방향).
-            var window = _detail.Window;
-            window.localScale = new Vector3(1f, 0f, 1f);
-            if (_unfoldCo != null) StopCoroutine(_unfoldCo);
-            _unfoldCo = StartCoroutine(UnfoldPanel(window, Vector3.one, panelUnfoldDuration));
-        }
-
-        /// <summary>패널을 세로 스케일 0 → full 로 펼침 (EaseOutBack 살짝 튕김).</summary>
-        private IEnumerator UnfoldPanel(RectTransform panel, Vector3 full, float duration)
-        {
-            if (panel == null) yield break;
-            if (duration <= 0f) { panel.localScale = full; _unfoldCo = null; yield break; }
-            float e = 0f;
-            while (e < duration)
-            {
-                e += Time.unscaledDeltaTime;
-                float k = EaseOutBack(Mathf.Clamp01(e / duration));
-                panel.localScale = new Vector3(full.x, k * full.y, full.z);
-                yield return null;
-            }
-            panel.localScale = full;
-            _unfoldCo = null;
-        }
-
-        private static float EaseOutBack(float x)
-        {
-            const float c1 = 1.70158f, c3 = 1.70158f + 1f;
-            return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
+            _detail.Close.interactable = false;
+            _detail.Select.interactable = false;
         }
 
         private void HideDetail()

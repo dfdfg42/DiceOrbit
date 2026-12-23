@@ -240,7 +240,7 @@ namespace DiceOrbit.EditorTools
 
                 // 상세 화면(CharacterDetailPanel)의 칩·목록 문구
                 Check(skill.FormatDiceCondition().Contains(testCase.condition), $"{preset.CharacterName} 조건 칩에 주사위 조건 포함");
-                string expectedDamage = preset.CharacterName == "도적" ? "120/225/400%" : "120/120/150%";
+                const string expectedDamage = "120%";
                 Check(skill.GetSelectionDamageText().Contains(expectedDamage), $"{preset.CharacterName} 피해 칩 = {expectedDamage}");
                 var passive = preset.StartingPassives.FirstOrDefault();
                 int points = passive != null ? passive.GetSelectionPoints().Count : 0;
