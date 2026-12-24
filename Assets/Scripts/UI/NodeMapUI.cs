@@ -1,20 +1,18 @@
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using DiceOrbit.Core;
 using DiceOrbit.Core.Run;
-using DiceOrbit.UI.Skin;
 
 namespace DiceOrbit.UI
 {
     /// <summary>
-    /// 노드맵 화면 (GameState.Map). 세로 진행형: 위 출발 → 아래 보스, 세로 스크롤.
+    /// 노드맵 화면 (GameState.Map) — 피그마 select_Node(1069:15). 탑을 오르는 진행: 맨 아래 출발 → 꼭대기 보스.
+    /// 1920x3305 한 장을 휠·드래그로 훑어본다. 새 런의 첫 화면에서는 <see cref="TowerIntroUI"/>가 먼저 재생된다.
     /// RunManager의 MapGraph를 그리고, 선택 가능 노드 클릭 → GameFlowManager.OnNodeSelected.
     ///
-    /// "보드게임의 밤" 팔레트. 에디터 소유:
-    /// 씬에 캔버스/타이틀/스크롤 뼈대를 배치하고 슬롯을 배선한다.
-    /// 노드·간선은 맵이 런마다 랜덤이라 MapRoot(Content) 아래에 코드가 채운다.
+    /// 씬에서는 캔버스만 쓰고 나머지는 처음 열 때 코드가 조립한다 (좌표는 피그마 px).
+    /// 스프라이트는 Resources/UI/NodeMap (Tools/make_tower_intro_sprites.mjs).
     /// </summary>
     public class NodeMapUI : MonoBehaviour
     {
@@ -22,37 +20,36 @@ namespace DiceOrbit.UI
 
         [Header("슬롯 (씬에서 배치 후 배선)")]
         [SerializeField] private GameObject rootCanvas;
+        [Header("예전 두루마리 화면 — 새 지도가 대신하므로 꺼 둔다 (에디터 메뉴 Rebuild Node Map … 이 참조)")]
         [SerializeField] private ScrollRect scrollRect;
-        [SerializeField] private RectTransform mapRoot;      // 스크롤 Content — 노드/간선이 그려지는 영역
-        [SerializeField] private TextMeshProUGUI titleText;
-        [SerializeField] private Image backgroundImage;      // 배경 (씬 배치 — 스크롤뷰 밖이면 고정, mapRoot 안이면 맵과 함께 스크롤)
+        [SerializeField] private Image backgroundImage;
 
-        [Header("배경 스킨 (선택 — 비우면 펠트색)")]
-        [SerializeField] private Sprite backgroundSprite;
+        [Header("조작")]
+        [Tooltip("휠 한 칸에 움직이는 정도")]
+        [SerializeField] private float wheelSensitivity = 60f;
 
-        [Header("노드 스킨 (선택 — 비우면 텍스트 카드). 통짜 이미지, 상태는 밝기로 표현 (밝음=갈 수 있음, 어두움=현재/지나옴)")]
-        [SerializeField] private Sprite battleSprite;
-        [SerializeField] private Sprite eliteSprite;
-        [SerializeField] private Sprite shopSprite;
-        [SerializeField] private Sprite restSprite;
-        [SerializeField] private Sprite eventSprite;
-        [SerializeField] private Sprite bossSprite;
+        private const string SpriteRoot = "UI/NodeMap/";
+        private const float MapWidth = 1920f, MapHeight = 3305f;
+        private const float CenterX = 983f;
 
-        [Header("간선 점선 (점 스프라이트는 선택 — 비우면 원형 점 자동 생성)")]
-        [SerializeField] private Sprite edgeDotSprite;
-        [SerializeField] private float edgeDotSize = 6f;
-        [SerializeField] private float edgeDotSpacing = 16f;
+        // 디자인의 7줄 (아래 출발 → 위 보스). 층수가 다르면 이 사이를 고르게 나눈다
+        private static readonly float[] DesignRows = { 2763.5f, 2416.5f, 2069.5f, 1702.5f, 1352.5f, 1014.5f, 582.5f };
+        private const float DesignRowGap = 338f;        // 가장 좁은 줄 간격 — 이보다 좁아지면 노드를 줄인다
+        private const float MaxRowWidth = 1180f;        // 한 줄이 차지하는 최대 폭
+        private const float NodeWidth = 250f;
 
-        [Header("배치")]
-        [SerializeField] private float nodeSize = 72f;
-        [SerializeField] private float laneSpacing = 170f;   // 층 내 가로 간격
-        [SerializeField] private float floorSpacing = 170f;  // 층 간 세로 간격
-        [SerializeField] private float verticalMargin = 130f; // 맨 아래/위 여백
+        private const float EdgeInset = 125f, BossEdgeInset = 155f;     // 노드 중심에서 점이 시작하는 높이
+        private const float DotSize = 16f, DotStep = 40f;       // 길을 잇는 동그란 점의 지름과 간격
 
-        // 보드게임의 밤 팔레트
-        private static UiSkin Skin => UiSkin.Current;   // 팔레트·스프라이트 단일 권위 (2026-09-25)
+        private static readonly Color EdgeColor = Color.white;
+        private static readonly Color PathColor = new Color(1f, 0.85f, 0.35f);      // 지나온 길 · 지금 갈 수 있는 길
 
-        private TMP_FontAsset _font;
+        private ScrollRect _scroll;         // 처음 열 때 조립
+        private RectTransform _nodes;
+        private TowerIntroUI _intro;
+        private Sprite _dot;
+
+        private static bool _introRequested;
 
         private void Awake()
         {
@@ -75,6 +72,9 @@ namespace DiceOrbit.UI
 
         // ── 공개 API ──────────────────────────────────────────
 
+        /// <summary>다음에 지도를 열 때 탑 도입 연출을 먼저 재생한다 (새 런 시작).</summary>
+        public static void RequestIntro() => _introRequested = true;
+
         public void Show()
         {
             if (rootCanvas == null)
@@ -84,18 +84,25 @@ namespace DiceOrbit.UI
             }
             rootCanvas.SetActive(true);
             BattleInfoPanelUI.SetVisible(false);
-
-            if (backgroundImage != null)
-            {
-                backgroundImage.sprite = backgroundSprite;
-                backgroundImage.color = backgroundSprite != null ? Color.white : Skin.Scrim;
-            }
-
+            EnsureBuilt();
             Rebuild();
+
+            bool playIntro = _introRequested;
+            _introRequested = false;
+            if (playIntro)
+            {
+                _scroll.verticalNormalizedPosition = 0f;
+                RunHudUI.SetSuppressed(true);
+                _intro = TowerIntroUI.Play((RectTransform)rootCanvas.transform, _scroll, () => RunHudUI.SetSuppressed(false));
+            }
         }
 
         public void Hide()
         {
+            if (_intro != null) Destroy(_intro.gameObject);
+            _intro = null;
+            RunHudUI.SetSuppressed(false);
+
             if (rootCanvas != null) rootCanvas.SetActive(false);
             BattleInfoPanelUI.SetVisible(true);
         }
@@ -103,10 +110,10 @@ namespace DiceOrbit.UI
         /// <summary>맵 그래프를 다시 그린다 (노드 상태 변화 시 호출).</summary>
         public void Rebuild()
         {
-            if (mapRoot == null) return;
+            if (_nodes == null) return;
 
-            for (int i = mapRoot.childCount - 1; i >= 0; i--)
-                Destroy(mapRoot.GetChild(i).gameObject);
+            for (int i = _nodes.childCount - 1; i >= 0; i--)
+                Destroy(_nodes.GetChild(i).gameObject);
 
             var run = RunManager.Instance;
             if (run == null || !run.RunActive)
@@ -116,29 +123,10 @@ namespace DiceOrbit.UI
             }
 
             var map = run.Map;
-            if (titleText != null)
-                titleText.text = run.CurrentAct != null ? run.CurrentAct.ActName : "노드맵";
+            var positions = Layout(map, out float nodeScale);
 
-            // Content 높이 = 층 수 × 간격 + 상하 여백 (위→아래 진행)
-            float contentHeight = verticalMargin * 2f + (map.FloorCount - 1) * floorSpacing;
-            mapRoot.sizeDelta = new Vector2(mapRoot.sizeDelta.x, contentHeight);
-
-            // 노드 위치 계산 — 층 0이 맨 위, 보스가 맨 아래
-            var positions = new Dictionary<int, Vector2>();
-            for (int f = 0; f < map.FloorCount; f++)
-            {
-                var floorNodes = map.GetFloor(f);
-                float y = contentHeight - verticalMargin - f * floorSpacing;
-                for (int i = 0; i < floorNodes.Count; i++)
-                {
-                    float x = (i - (floorNodes.Count - 1) * 0.5f) * laneSpacing;
-                    positions[floorNodes[i].Id] = new Vector2(x, y);
-                }
-            }
-
-            var selectable = run.GetSelectableNodes();
             var selectableIds = new HashSet<int>();
-            foreach (var s in selectable) selectableIds.Add(s.Id);
+            foreach (var s in run.GetSelectableNodes()) selectableIds.Add(s.Id);
             int currentId = run.CurrentNode?.Id ?? -1;
 
             // 간선 (노드 아래 레이어)
@@ -146,138 +134,156 @@ namespace DiceOrbit.UI
             {
                 foreach (int nextId in node.Next)
                 {
-                    bool active = node.Id == currentId && selectableIds.Contains(nextId);
-                    bool traveled = node.Visited && map.Get(nextId) != null && map.Get(nextId).Visited;
-                    Color c = active ? Skin.Accent : traveled ? Skin.Secondary : Skin.InkMuted;
-                    CreateEdge(positions[node.Id], positions[nextId], c, active ? 5f : 3f);
+                    var next = map.Get(nextId);
+                    if (next == null) continue;
+                    bool open = node.Id == currentId && selectableIds.Contains(nextId);
+                    bool traveled = node.Visited && next.Visited;
+                    float topInset = (next.Type == MapNodeType.Boss ? BossEdgeInset : EdgeInset) * nodeScale;
+                    CreateEdge(positions[node.Id], positions[nextId], EdgeInset * nodeScale, topInset, open || traveled ? PathColor : EdgeColor);
                 }
             }
 
-            // 노드
             foreach (var node in map.Nodes)
-                CreateNodeButton(node, positions[node.Id], selectableIds.Contains(node.Id), node.Id == currentId);
+                CreateNode(node, positions[node.Id], nodeScale, selectableIds.Contains(node.Id), node.Id == currentId);
 
             // 현재 위치로 자동 스크롤 (출발 전이면 맨 아래)
-            ScrollToFloor(run.CurrentNode?.Floor ?? 0, map.FloorCount);
+            int currentFloor = run.CurrentNode?.Floor ?? 0;
+            ScrollTo(RowY(currentFloor, map.FloorCount));
         }
 
-        private void ScrollToFloor(int floor, int floorCount)
-        {
-            if (scrollRect == null) return;
+        // ── 배치 ──────────────────────────────────────────────
 
+        /// <summary>노드 중심 자리(지도 왼쪽 위 기준, y는 아래로)와, 겹치지 않게 줄인 노드 배율.</summary>
+        private static Dictionary<int, Vector2> Layout(MapGraph map, out float nodeScale)
+        {
+            var positions = new Dictionary<int, Vector2>();
+            nodeScale = 1f;
+            for (int f = 0; f < map.FloorCount; f++)
+            {
+                var row = map.GetFloor(f);
+                float y = RowY(f, map.FloorCount);
+                float step = LaneStep(row.Count);
+                for (int i = 0; i < row.Count; i++)
+                    positions[row[i].Id] = new Vector2(CenterX + (i - (row.Count - 1) * 0.5f) * step, y);
+
+                if (row.Count > 1) nodeScale = Mathf.Min(nodeScale, step / (NodeWidth * 1.05f));
+                if (f > 0) nodeScale = Mathf.Min(nodeScale, (RowY(f - 1, map.FloorCount) - y) / DesignRowGap);
+            }
+            return positions;
+        }
+
+        private static float LaneStep(int count)
+            => count <= 2 ? 300f : count == 3 ? 325f : MaxRowWidth / count;
+
+        private static float RowY(int floor, int floorCount)
+        {
+            float at = floorCount > 1 ? (float)floor / (floorCount - 1) * (DesignRows.Length - 1) : 0f;
+            int below = Mathf.Clamp(Mathf.FloorToInt(at), 0, DesignRows.Length - 2);
+            return Mathf.Lerp(DesignRows[below], DesignRows[below + 1], at - below);
+        }
+
+        /// <summary>그 높이가 화면 가운데보다 조금 아래에 오게 — 앞으로 오를 길이 더 보인다.</summary>
+        private void ScrollTo(float y)
+        {
             Canvas.ForceUpdateCanvases();
-
-            float contentH = mapRoot.rect.height;
-            float viewportH = scrollRect.viewport != null ? scrollRect.viewport.rect.height : 900f;
-            if (contentH <= viewportH) { scrollRect.verticalNormalizedPosition = 1f; return; }
-
-            // 현재 층이 뷰포트 중앙보다 약간 위에 오도록 (위→아래 진행)
-            float nodeY = contentH - verticalMargin - floor * floorSpacing;
-            float targetBottom = nodeY - viewportH * 0.6f;
-            scrollRect.verticalNormalizedPosition = Mathf.Clamp01(targetBottom / (contentH - viewportH));
+            float viewHeight = _scroll.viewport.rect.height;
+            float range = MapHeight - viewHeight;
+            _scroll.StopMovement();
+            _scroll.verticalNormalizedPosition = range > 0f ? 1f - Mathf.Clamp01((y - viewHeight * 0.62f) / range) : 1f;
         }
 
-        // ── 렌더링 ────────────────────────────────────────────
+        // ── 조립 ──────────────────────────────────────────────
 
-        private void CreateEdge(Vector2 from, Vector2 to, Color color, float thickness)
+        private void EnsureBuilt()
         {
-            Vector2 delta = to - from;
+            if (_scroll != null) return;
+
+            var canvasRoot = (RectTransform)rootCanvas.transform;
+            foreach (Transform old in canvasRoot) old.gameObject.SetActive(false);      // 예전 두루마리 화면
+
+            var view = FigmaRect.New("TowerMap", canvasRoot);
+            FigmaRect.Stretch(view);
+            view.gameObject.AddComponent<RectMask2D>();
+
+            var content = FigmaRect.New("Content", view);
+            content.anchorMin = content.anchorMax = content.pivot = new Vector2(0.5f, 1f);
+            content.sizeDelta = new Vector2(MapWidth, MapHeight);
+
+            var background = FigmaRect.Picture("Background", content, new Rect(0f, 0f, MapWidth, MapHeight), FigmaRect.Load(SpriteRoot + "background"));
+            background.raycastTarget = true;        // 빈 곳을 잡고 끌 수 있게
+
+            _nodes = FigmaRect.New("Nodes", content);
+            FigmaRect.Stretch(_nodes);
+
+            _scroll = view.gameObject.AddComponent<ScrollRect>();
+            _scroll.viewport = view;
+            _scroll.content = content;
+            _scroll.horizontal = false;
+            _scroll.movementType = ScrollRect.MovementType.Clamped;
+            _scroll.scrollSensitivity = wheelSensitivity;
+
+            _dot = FigmaRect.Load(SpriteRoot + "dot");
+        }
+
+        private void CreateEdge(Vector2 from, Vector2 to, float fromInset, float toInset, Color color)
+        {
+            // 길은 두 줄 사이 빈 곳에만 있고, 가로로는 중심선의 가운데 절반을 지난다
+            var start = new Vector2(Mathf.Lerp(from.x, to.x, 0.25f), from.y - fromInset);
+            var end = new Vector2(Mathf.Lerp(from.x, to.x, 0.75f), to.y + toInset);
+            Vector2 delta = end - start;
             float length = delta.magnitude;
-            if (length < 0.01f) return;
-            Vector2 dir = delta / length;
-            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-            float dotSize = edgeDotSize * (thickness >= 5f ? 1.5f : 1f);   // 활성 경로는 점을 굵게
+            if (length < DotSize) return;
 
-            // 노드 밑에 깔리는 양 끝 구간은 건너뛰고 점을 찍는다
-            float margin = nodeSize * 0.55f;
-            for (float d = margin; d <= length - margin; d += edgeDotSpacing)
+            int count = Mathf.FloorToInt((length - DotSize) / DotStep) + 1;
+            float first = (length - (count - 1) * DotStep) * 0.5f;
+            for (int i = 0; i < count; i++)
             {
-                var dotGo = new GameObject("Dot", typeof(RectTransform));
-                dotGo.transform.SetParent(mapRoot, false);
-                var rect = (RectTransform)dotGo.transform;
-                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);   // Content 아래 중앙 기준
-                rect.anchoredPosition = from + dir * d;
-                rect.sizeDelta = new Vector2(dotSize, dotSize);
-                rect.localRotation = Quaternion.Euler(0f, 0f, angle);      // 방향성 스프라이트(발자국 등) 정렬용
-
-                var img = dotGo.AddComponent<Image>();
-                if (edgeDotSprite != null)
-                {
-                    img.sprite = edgeDotSprite;
-                    img.preserveAspect = true;
-                    img.color = color;
-                }
-                else
-                {
-                    Skin.ApplyCircle(img, color);   // 기본 = 스킨 원형 점 (edgeDotSprite는 선택 오버라이드)
-                }
-                img.raycastTarget = false;
+                Vector2 at = start + delta * ((first + i * DotStep) / length);
+                FigmaRect.Picture("Dot", _nodes, Around(at, DotSize, DotSize), _dot).color = color;
             }
         }
 
-        private void CreateNodeButton(MapNode node, Vector2 pos, bool isSelectable, bool isCurrent)
+        private void CreateNode(MapNode node, Vector2 at, float scale, bool isSelectable, bool isCurrent)
         {
-            float size = node.Type == MapNodeType.Boss ? nodeSize * 1.4f : nodeSize;
-            var skin = GetNodeSprite(node.Type);
+            var (sprite, size) = NodeArt(node.Type);
+            var image = FigmaRect.Picture($"Node_{node.Id}", _nodes, Around(at, size.x * scale, size.y * scale), FigmaRect.Load(SpriteRoot + sprite));
 
-            var go = new GameObject($"Node_{node.Id}", typeof(RectTransform));
-            go.transform.SetParent(mapRoot, false);
-            var rect = (RectTransform)go.transform;
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);   // Content 아래 중앙 기준
-            rect.anchoredPosition = pos;
-            rect.sizeDelta = new Vector2(size, size);
+            // 상태는 밝기로: 갈 수 있는 노드 = 원색, 현재 위치 = 어둡게, 지나온/잠긴 노드 = 그 사이
+            image.color = isSelectable ? Color.white
+                        : isCurrent ? new Color(0.42f, 0.42f, 0.48f)
+                        : node.Visited ? new Color(0.50f, 0.50f, 0.55f, 0.85f)
+                        : new Color(0.65f, 0.65f, 0.70f);
 
-            var img = go.AddComponent<Image>();
-            if (skin != null)
+            // 클릭은 갈 수 있는 노드만 — 나머지는 버튼이 없고, 눌러도 지도 끌기로 넘어간다
+            if (!isSelectable) return;
+
+            image.raycastTarget = true;
+            var button = image.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            var colors = ColorBlock.defaultColorBlock;
+            colors.normalColor = colors.highlightedColor = colors.selectedColor = Color.white;
+            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f);
+            colors.fadeDuration = 0.08f;
+            button.colors = colors;
+
+            image.gameObject.AddComponent<NodeHoverPop>();
+            int id = node.Id;
+            button.onClick.AddListener(() => GameFlowManager.Instance?.OnNodeSelected(id));
+        }
+
+        private static Rect Around(Vector2 center, float width, float height)
+            => new Rect(center.x - width * 0.5f, center.y - height * 0.5f, width, height);
+
+        /// <summary>종류별 그림과 디자인 크기. 엘리트는 전용 그림이 없어 전투와 같은 그림을 쓴다 (예전 지도도 같았다).</summary>
+        private static (string sprite, Vector2 size) NodeArt(MapNodeType type)
+        {
+            switch (type)
             {
-                // 통짜 이미지 스킨 — 상태는 밝기로: 갈 수 있는 노드 = 원색(밝음),
-                // 현재 위치 = 어둡게, 지나온/잠긴 노드 = 그 사이 흐림
-                img.sprite = skin;
-                img.preserveAspect = true;
-                img.color = isSelectable ? Color.white
-                          : isCurrent ? new Color(0.42f, 0.42f, 0.48f)
-                          : node.Visited ? new Color(0.50f, 0.50f, 0.55f, 0.85f)
-                          : new Color(0.65f, 0.65f, 0.70f);
-            }
-            else
-            {
-                Debug.LogError($"[NodeMapUI] {node.Type} 노드 스프라이트가 비어 있습니다 — 인스펙터의 Node Sprites를 배선하세요.");
-                Skin.Apply(img, SkinPart.NodeCard);
-            }
-
-            // 라벨 (스킨이 없을 때만 — 통짜 이미지는 아트가 타입을 표현)
-            if (skin == null)
-            {
-                var labelGo = new GameObject("Label", typeof(RectTransform));
-                labelGo.transform.SetParent(go.transform, false);
-                var label = labelGo.AddComponent<TextMeshProUGUI>();
-                label.text = GetNodeLabel(node);
-                label.fontSize = node.Type == MapNodeType.Boss ? 22f : 16f;
-                label.fontStyle = FontStyles.Bold;
-                label.alignment = TextAlignmentOptions.Center;
-                label.color = node.Visited && !isCurrent ? Skin.InkMuted : Skin.Ink;
-                label.raycastTarget = false;
-                if (_font != null) label.font = _font;
-                var labelRect = label.rectTransform;
-                labelRect.anchorMin = Vector2.zero; labelRect.anchorMax = Vector2.one;
-                labelRect.offsetMin = Vector2.zero; labelRect.offsetMax = Vector2.zero;
-            }
-
-            // 클릭 (선택 가능일 때만)
-            if (isSelectable)
-            {
-                var btn = go.AddComponent<Button>();
-                btn.targetGraphic = img;
-                var cb = ColorBlock.defaultColorBlock;
-                cb.normalColor = Color.white;
-                cb.highlightedColor = Color.white;
-                cb.pressedColor = new Color(0.8f, 0.8f, 0.8f);
-                cb.fadeDuration = 0.08f;
-                btn.colors = cb;
-
-                go.AddComponent<NodeHoverPop>();   // 호버 시 살짝 커지는 팝
-                int id = node.Id;
-                btn.onClick.AddListener(() => GameFlowManager.Instance?.OnNodeSelected(id));
+                case MapNodeType.Shop:  return ("node_shop", new Vector2(245f, 221f));
+                case MapNodeType.Rest:  return ("node_rest", new Vector2(182f, 237f));
+                case MapNodeType.Event: return ("node_event", new Vector2(193f, 220f));
+                case MapNodeType.Boss:  return ("node_boss", new Vector2(309f, 259f));
+                default:                return ("node_battle", new Vector2(NodeWidth, 211f));
             }
         }
 
@@ -293,27 +299,5 @@ namespace DiceOrbit.UI
             private void Update()
                 => transform.localScale = Vector3.Lerp(transform.localScale, _target, Time.unscaledDeltaTime * 14f);
         }
-
-        private Sprite GetNodeSprite(MapNodeType type) => type switch
-        {
-            MapNodeType.Battle => battleSprite,
-            MapNodeType.Elite  => eliteSprite,
-            MapNodeType.Shop   => shopSprite,
-            MapNodeType.Rest   => restSprite,
-            MapNodeType.Event  => eventSprite,
-            MapNodeType.Boss   => bossSprite,
-            _ => null,
-        };
-
-        private static string GetNodeLabel(MapNode node) => node.Type switch
-        {
-            MapNodeType.Battle => "전투",
-            MapNodeType.Elite  => "정예",
-            MapNodeType.Shop   => "상점",
-            MapNodeType.Rest   => "휴식",
-            MapNodeType.Event  => "이벤트",
-            MapNodeType.Boss   => "보스",
-            _ => "?",
-        };
     }
 }

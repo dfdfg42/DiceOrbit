@@ -104,9 +104,20 @@ namespace DiceOrbit.UI
             }
         }
 
+        private static bool _suppressed;
+
+        /// <summary>연출이 화면 전체를 쓰는 동안 상단 바를 숨긴다 (탑 도입 연출).</summary>
+        public static void SetSuppressed(bool suppressed)
+        {
+            if (_suppressed == suppressed) return;
+            _suppressed = suppressed;
+            if (Instance != null && GameFlowManager.Instance != null)
+                Instance.OnGameStateChanged(GameFlowManager.Instance.CurrentState);
+        }
+
         private void OnGameStateChanged(GameState state)
         {
-            if (rootCanvas != null) rootCanvas.SetActive(VisibleStates.Contains(state));
+            if (rootCanvas != null) rootCanvas.SetActive(!_suppressed && VisibleStates.Contains(state));
             if (VisibleStates.Contains(state)) RefreshAll();
         }
 

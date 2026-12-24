@@ -366,6 +366,7 @@ namespace DiceOrbit.Core
 
                 if (run != null && run.StartRun())
                 {
+                    UI.NodeMapUI.RequestIntro();   // 새 런의 첫 지도는 탑 도입 연출부터
                     ChangeState(GameState.Map);
                     return;
                 }
